@@ -434,10 +434,10 @@ function viewMonth() {
   const last = new Date(y, mo + 1, 0);
   const rows = Math.ceil((m.getDay() + last.getDate()) / 7);
   const today = todayStr();
-  let workDays = 0, workTotal = 0, sessTotal = 0;
+  let workDays = 0, workTotal = 0, sessTotal = 0, sessDays = 0;
   for (let i = 1; i <= last.getDate(); i++) {
-    const w = dayWork(ymd(new Date(y, mo, i)));
-    sessTotal += daySess(ymd(new Date(y, mo, i)));
+    const w = dayWork(ymd(new Date(y, mo, i))), sm = daySess(ymd(new Date(y, mo, i)));
+    sessTotal += sm; if (sm) sessDays++;
     if (w) { workDays++; workTotal += w; }
   }
   let grid = '';
@@ -456,7 +456,7 @@ function viewMonth() {
     }
     grid += '</div>';
   }
-  return `${header(`${mo + 1}월 근무 ${workDays}일 &#183; ${dur(workTotal)} &#183; 작업 ${dur(sessTotal)}`)}
+  return `${header(`${mo + 1}월 근무 ${workDays}일 &#183; ${dur(workTotal)} &#183; 작업 ${sessDays}일 &#183; ${dur(sessTotal)}`)}
   <div class="main">
     <section class="left" style="--rowh:${rows > 5 ? 96 : 110}px">
       ${calCtl(`${y}. ${pad(mo + 1)}`, '이전 달', '다음 달')}
