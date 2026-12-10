@@ -309,6 +309,8 @@ function buildEvent(raw, day, kind, tv) {
     if (t.end_min != null && t.end_min <= t.start_min) t.end_min += 24 * 60;
   }
   if (kind === 'task') {
+    // 습작: 프로젝트 없이 언제나 고를 수 있음 → '습작 크로키'처럼
+    if (S.addProj === 'study' || !activeProjects().length) return { title: t.rest ? `습작 ${t.rest}` : '습작', start_min: t.start_min, end_min: t.end_min, kind: 'task', place: null, project_id: null };
     const p = projOf(S.addProj) || activeProjects()[0];
     const title = t.rest || p?.name; if (!title) return null;
     return { title, start_min: t.start_min, end_min: t.end_min, kind: 'task', place: null, project_id: p?.id || null };
@@ -1512,7 +1514,7 @@ function addSheetHTML() {
   <div class="sheet" role="dialog" aria-label="일정 추가">
     <div class="sh-head"><span>일정 추가 &#183; ${pad(d.getMonth() + 1)} / ${pad(d.getDate())} ${wdh(d.getDay())}</span><button class="sh-x" data-act="sh-close" aria-label="닫기">&#215;</button></div>
     <div class="kinds">${KINDS.map(([k, l]) => `<button data-act="ak" data-k="${k}" class="${S.addKind === k ? 'riso3' : ''}">${l}</button>`).join('')}</div>
-    ${S.addKind === 'task' ? `<div class="opts">${activeProjects().map((p, i) => `<button data-act="ap" data-id="${p.id}" class="${(S.addProj ? S.addProj === p.id : i === 0) ? 'on' : ''}">${esc(p.name)}</button>`).join('') || '<span class="mu">진행 중인 프로젝트 없음</span>'}</div>` : ''}
+    ${S.addKind === 'task' ? `<div class="opts">${activeProjects().map((p, i) => `<button data-act="ap" data-id="${p.id}" class="${(S.addProj && S.addProj !== 'study' ? S.addProj === p.id : i === 0 && S.addProj !== 'study') ? 'on' : ''}">${esc(p.name)}</button>`).join('')}<button data-act="ap" data-id="study" class="${S.addProj === 'study' || !activeProjects().length ? 'on' : ''}">습작</button></div>` : ''}
     ${S.addKind === 'work' ? `<div class="opts">${WORKPLACES.filter((w) => !w.archived).map((w, i) => `<button data-act="aw" data-n="${w.name}" class="${(S.addWp ? S.addWp === w.name : i === 0) ? 'on' : ''}">${w.name}</button>`).join('')}</div>` : ''}
     ${addForm('event', '일정 추가', 'margin-top:2px')}
     ${addTimeHTML()}
