@@ -642,7 +642,7 @@ async function fillRoutine() {
 // { from, to, work: [[day, 근무지, 시작분, 끝분], …] } — 기간 안의 기존 근무는 지우고 바꿔 넣음
 // { from, to, places, events: [[day, kind, title, 시작분, 끝분, 프로젝트 이름], …] } — 작업·약속은 프로젝트 이름으로 프로젝트에 묶음
 //   그 이름의 프로젝트가 없으면 '진행 중' 프로젝트로 새로 만듦
-//   같은 날짜·종류·제목의 일정이 이미 있으면 새로 넣지 않고 프로젝트만 맞춤 (같은 링크를 두 번 눌러도 겹치지 않게)
+//   같은 날짜·종류·제목의 일정이 이미 있으면 새로 넣지 않고 프로젝트·시간만 맞춤 (같은 링크를 두 번 눌러도 겹치지 않게)
 // 가져올 일정 목록으로 정리: [{ day, kind, title, start_min, end_min, place, project_id }]
 const impProj = (name) => { const n = String(name || '').trim().toLowerCase(); return n ? S.projects.find((p) => String(p.name || '').trim().toLowerCase() === n) || null : null; };
 function impItems(I) {
@@ -667,7 +667,7 @@ function viewImport() {
   <div class="main"><section class="left">
     <div class="row"><span class="bk">IMPORT / 일정 가져오기</span><span style="font-size:15px">${md(I.from)} &#8212; ${md(I.to)}</span></div>
     <div class="ilist">${rows}</div>
-    <span style="margin-top:14px;font-size:13px">${old ? `이 기간에 이미 있는 ${I.replace === 'all' ? '일정' : (I.places ? I.places.join('·') + ' ' : '') + '근무'} ${old}개는 지우고 바꿔 넣어요` : ''}${I.events ? `${old ? '<br>' : ''}같은 날짜·같은 이름의 일정이 이미 있으면 새로 넣지 않고 프로젝트만 맞춰요` : ''}</span>
+    <span style="margin-top:14px;font-size:13px">${old ? `이 기간에 이미 있는 ${I.replace === 'all' ? '일정' : (I.places ? I.places.join('·') + ' ' : '') + '근무'} ${old}개는 지우고 바꿔 넣어요` : ''}${I.events ? `${old ? '<br>' : ''}같은 날짜·같은 이름의 일정이 이미 있으면 새로 넣지 않고 프로젝트와 시간만 맞춰요` : ''}</span>
     <div style="display:flex;gap:16px;align-items:center;margin-top:14px"><button class="btn" data-act="imp-ok">달력에 넣기</button><button class="ul" data-act="imp-no">취소</button></div>
   </section></div>`;
 }
@@ -691,14 +691,17 @@ async function runImport() {
     for (const { proj, ...it } of items) {
       const have = I.events ? keep.find((x) => same(it, x)) : null;
       if (!have) { add.push(it); continue; }
-      if (it.project_id && have.project_id !== it.project_id) await api.update('events', have.id, { project_id: it.project_id });
+      const patch = {};
+      if (it.project_id && have.project_id !== it.project_id) patch.project_id = it.project_id;
+      if (it.start_min != null && (have.start_min !== it.start_min || have.end_min !== it.end_min)) { patch.start_min = it.start_min; patch.end_min = it.end_min; }
+      if (Object.keys(patch).length) await api.update('events', have.id, patch);
     }
     for (let k = 0; k < add.length; k += 200) await api.insertMany('events', add.slice(k, k + 200));
     S.imp = null; S.loaded = [null, null];
     S.month = new Date(parseYmd(I.from).getFullYear(), parseYmd(I.from).getMonth(), 1);
     S.sel = I.from; location.hash = I.events ? '#cal' : '#work';
     const np = Object.keys(made).length;
-    toast((np ? `프로젝트 ${np}개를 새로 만들고, ` : '') + (I.events && add.length < items.length ? `일정 ${add.length}개를 넣고, 이미 있던 ${items.length - add.length}개는 프로젝트만 맞췄어요` : `일정 ${items.length}개를 달력에 넣었어요`));
+    toast((np ? `프로젝트 ${np}개를 새로 만들고, ` : '') + (I.events && add.length < items.length ? `일정 ${add.length}개를 넣고, 이미 있던 ${items.length - add.length}개는 프로젝트와 시간을 맞췄어요` : `일정 ${items.length}개를 달력에 넣었어요`));
   } catch (e) { fail(e); }
 }
 
