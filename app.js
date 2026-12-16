@@ -640,9 +640,16 @@ async function fillRoutine() {
 
 // ───────── 근무표 가져오기 (#import=… 링크)
 // { from, to, work: [[day, 근무지, 시작분, 끝분], …] } — 기간 안의 기존 근무는 지우고 바꿔 넣음
-// 가져올 일정 목록으로 정리: [{ day, kind, title, start_min, end_min, place }]
+// { from, to, places, events: [[day, kind, title, 시작분, 끝분, 프로젝트 이름], …] } — 작업은 프로젝트 이름으로 프로젝트에 묶음
+//   같은 날짜·종류·제목의 일정이 이미 있으면 새로 넣지 않고 프로젝트만 맞춤 (같은 링크를 두 번 눌러도 겹치지 않게)
+// 가져올 일정 목록으로 정리: [{ day, kind, title, start_min, end_min, place, project_id }]
+const impProj = (name) => { const n = String(name || '').trim().toLowerCase(); return n ? S.projects.find((p) => String(p.name || '').trim().toLowerCase() === n) || null : null; };
 function impItems(I) {
-  if (I.events) return I.events.map(([day, kind, title, a, b]) => ({ day, kind, title, start_min: a ?? null, end_min: b ?? null, place: kind === 'work' ? title : null }));
+  if (I.events) return I.events.map(([day, kind, title, a, b, proj]) => {
+    const it = { day, kind, title, start_min: a ?? null, end_min: b ?? null, place: kind === 'work' ? title : null };
+    if (kind === 'task' && proj) { it.proj = proj; it.project_id = impProj(proj)?.id || null; }
+    return it;
+  });
   return (I.work || []).map(([day, place, a, b]) => ({ day, kind: 'work', title: place, start_min: a, end_min: b, place }));
 }
 const impHit = (I, e) => (I.replace === 'all' ? true : e.kind === 'work' && (!I.places || I.places.includes(e.place)));
@@ -652,14 +659,14 @@ function viewImport() {
   const rows = items.map((e) => {
     const d = parseYmd(e.day);
     const t = e.start_min == null ? '' : `${hm(e.start_min)}${e.end_min != null ? '&#8211;' + hm(e.end_min) : ''}`;
-    return `<div class="ir"><span>${md(e.day)} ${wdh(d.getDay())}</span><span>${e.kind === 'work' ? '' : `<span class="mu">${KIND_KO[e.kind]}</span> `}${esc(e.title)}</span><span>${t}</span><span class="r">${e.kind === 'work' && e.end_min != null ? dur(e.end_min - e.start_min) : ''}</span></div>`;
+    return `<div class="ir"><span>${md(e.day)} ${wdh(d.getDay())}</span><span>${e.kind === 'work' ? '' : `<span class="mu">${KIND_KO[e.kind]}</span> `}${esc(e.title)}${e.proj ? ` <span class="mu">· ${esc(shortName(e.proj))}${e.project_id ? '' : ' (없는 프로젝트)'}</span>` : ''}</span><span>${t}</span><span class="r">${e.kind === 'work' && e.end_min != null ? dur(e.end_min - e.start_min) : ''}</span></div>`;
   }).join('');
   const work = items.filter((e) => e.kind === 'work'), total = work.reduce((x, w) => x + (w.end_min - w.start_min), 0);
   return `${header(`일정 ${items.length}개 &#183; 근무 ${work.length}회 ${dur(total)}`)}
   <div class="main"><section class="left">
     <div class="row"><span class="bk">IMPORT / 일정 가져오기</span><span style="font-size:15px">${md(I.from)} &#8212; ${md(I.to)}</span></div>
     <div class="ilist">${rows}</div>
-    <span style="margin-top:14px;font-size:13px">${old ? `이 기간에 이미 있는 ${I.replace === 'all' ? '일정' : (I.places ? I.places.join('·') + ' ' : '') + '근무'} ${old}개는 지우고 바꿔 넣어요` : ''}</span>
+    <span style="margin-top:14px;font-size:13px">${old ? `이 기간에 이미 있는 ${I.replace === 'all' ? '일정' : (I.places ? I.places.join('·') + ' ' : '') + '근무'} ${old}개는 지우고 바꿔 넣어요` : ''}${I.events ? `${old ? '<br>' : ''}같은 날짜·같은 이름의 일정이 이미 있으면 새로 넣지 않고 프로젝트만 맞춰요` : ''}</span>
     <div style="display:flex;gap:16px;align-items:center;margin-top:14px"><button class="btn" data-act="imp-ok">달력에 넣기</button><button class="ul" data-act="imp-no">취소</button></div>
   </section></div>`;
 }
@@ -668,12 +675,20 @@ async function runImport() {
   const items = impItems(I);
   try {
     const cur = await api.list('events', I.from, I.to);
-    for (const e of cur.filter((x) => impHit(I, x))) await api.remove('events', e.id);
-    for (let k = 0; k < items.length; k += 200) await api.insertMany('events', items.slice(k, k + 200));
+    const gone = cur.filter((x) => impHit(I, x));
+    for (const e of gone) await api.remove('events', e.id);
+    const keep = cur.filter((x) => !gone.includes(x)), add = [];
+    const same = (e, x) => e.day === x.day && e.kind === x.kind && String(e.title).trim() === String(x.title).trim();
+    for (const { proj, ...it } of items) {
+      const have = I.events ? keep.find((x) => same(it, x)) : null;
+      if (!have) { add.push(it); continue; }
+      if (it.project_id && have.project_id !== it.project_id) await api.update('events', have.id, { project_id: it.project_id });
+    }
+    for (let k = 0; k < add.length; k += 200) await api.insertMany('events', add.slice(k, k + 200));
     S.imp = null; S.loaded = [null, null];
     S.month = new Date(parseYmd(I.from).getFullYear(), parseYmd(I.from).getMonth(), 1);
     S.sel = I.from; location.hash = I.events ? '#cal' : '#work';
-    toast(`일정 ${items.length}개를 달력에 넣었어요`);
+    toast(I.events && add.length < items.length ? `일정 ${add.length}개를 넣고, 이미 있던 ${items.length - add.length}개는 프로젝트만 맞췄어요` : `일정 ${items.length}개를 달력에 넣었어요`);
   } catch (e) { fail(e); }
 }
 
