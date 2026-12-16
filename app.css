@@ -454,3 +454,5 @@ html:has(.pipbody),.pipbody{overflow:auto;height:auto;min-height:100%}
 .haesw button.on::before{content:"";position:absolute;inset:0;z-index:-1;background:#5fd97c url(tex.jpg) -20px -40px/240px 240px;filter:hue-rotate(72deg) saturate(.85) brightness(1.08)}
 i.plan{opacity:.32}
 .pv.pst{cursor:default}
+.blk.clash{outline:2px dashed var(--red);outline-offset:-1px}
+.sh-note{font-size:12px;margin-top:10px}

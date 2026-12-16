@@ -15,7 +15,18 @@ const FOLDER_NAME = '삼중일기 백업';
 const SHEET_NAME = '삼중일기 기록';
 const KEEP_DAYS = 90;               // 드라이브에 남길 백업 개수(일)
 const PAST_DAYS = 60, FUTURE_DAYS = 365;  // 캘린더에 맞출 기간
-const SHORT = { 언더워터: '워터', 라운지돌돌: '돌돌', 다락: '다락', 연우재: '연우재' };
+const NAMES_URL = 'https://seaside08.github.io/samjiwon/names.json';   // 줄임말은 이 파일 한 곳에서 고침
+const NOTICE = '삼중일기 앱이 자동으로 다시 쓰는 사본이에요. 여기서 고친 내용은 다음 동기화 때 사라지니, 고칠 때는 삼중일기 앱에서 고쳐 주세요.';
+
+// ───────── 줄임말 (names.json, 못 받으면 지난번 것)
+function names_() {
+  const p = PropertiesService.getScriptProperties();
+  try {
+    const r = UrlFetchApp.fetch(NAMES_URL, { muteHttpExceptions: true });
+    if (r.getResponseCode() === 200) { const t = r.getContentText(); JSON.parse(t); p.setProperty('NAMES_CACHE', t); return JSON.parse(t); }
+  } catch (e) { /* 아래에서 지난번 것 */ }
+  try { return JSON.parse(p.getProperty('NAMES_CACHE') || '{}'); } catch (e) { return {}; }
+}
 
 // ───────── 처음 한 번 실행
 function setup() {
@@ -80,6 +91,7 @@ const hm_ = (m) => `${pad_(Math.floor((m % 1440) / 60))}:${pad_(m % 60)}`;
 function calendar_() {
   const found = CalendarApp.getCalendarsByName(CAL_NAME);
   const cal = found.length ? found[0] : CalendarApp.createCalendar(CAL_NAME, { timeZone: 'Asia/Seoul', color: CalendarApp.Color.GREEN });
+  if (cal.getDescription() !== NOTICE) cal.setDescription(NOTICE);   // 캘린더 설명에 안내
   return cal;
 }
 function syncCalendar() {
@@ -93,6 +105,7 @@ function syncCalendar() {
     const sessions = all_('sessions', `day=gte.${from}&day=lte.${to}`).filter((s) => s.end_at);
     const projects = all_('projects');
     const pname = (id) => (projects.find((p) => p.id === id) || {}).name;
+    const SHORT = names_().places || {};
 
     // 삼중일기 쪽에서 만들어야 할 모양
     const want = {};
@@ -180,12 +193,18 @@ function backup() {
     '식물 기록': [['날짜', '식물', '물', '메모'], ...data.plant_logs.sort(byDay).map((r) => [r.day, plname(r.plant_id), r.watered ? 'O' : '', r.memo || ''])],
   };
   const ss = sheet_();
+  // 맨 앞 탭에 안내 (시트에 쓴 내용은 다음 백업 때 덮어써져 사라짐)
+  const info = ss.getSheetByName('안내') || ss.insertSheet('안내', 0);
+  info.clearContents();
+  info.getRange(1, 1, 4, 1).setValues([[NOTICE], ['이 시트는 매일 새벽 4시에 삼중일기 기록으로 통째로 덮어써져요.'], ['라운지돌돌 근무는 코워크 근무표와 연결되어 있으면 30분마다 근무표대로 다시 맞춰져요.'], [`마지막 백업: ${stamp}`]]);
+  info.getRange(1, 1).setFontWeight('bold'); info.setColumnWidth(1, 640);
   for (const [name, rows] of Object.entries(tabs)) {
     const sh = ss.getSheetByName(name) || ss.insertSheet(name);
     sh.clearContents();
     sh.getRange(1, 1, rows.length, rows[0].length).setNumberFormat('@').setValues(rows.map((r) => r.map((v) => String(v))));
     sh.setFrozenRows(1);
     sh.getRange(1, 1, 1, rows[0].length).setFontWeight('bold');
+    sh.getRange(1, 1).setNote(NOTICE);
   }
   const first = ss.getSheetByName('Sheet1') || ss.getSheetByName('시트1');
   if (first && ss.getSheets().length > 1) ss.deleteSheet(first);

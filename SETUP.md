@@ -37,18 +37,18 @@ const SB_KEY = 'sb_publishable_...';                // ← 내 Publishable key
 **근무지 (`WORKPLACES`)** — 아르바이트·출근하는 곳 목록이에요. 없으면 `[]`로 비워도 돼요.
 
 ```js
-{ name: '카페이름', short: '줄임', keys: ['카페이름', '줄임'],
+{ name: '카페이름', keys: ['카페이름', '줄임'],
   shifts: { 1: [1020, 1350] },   // 요일(일0 월1 … 토6): [시작분, 끝분]  예) 17:00 = 1020, 22:30 = 1350
   rate: 10320,                   // 시급
   payday: 10 },                  // 월급날 (0 = 말일)
 ```
 
-- `juhu: true` → 주휴수당 계산, `archived: true` → 지금은 안 가는 곳(목록에서 숨김)
+- `juhu: true` → 주휴수당 계산, `archived: true` → 지금은 안 가는 곳(목록에서 숨김), `workOk: true` → 근무하면서 작업해도 되는 곳(아닌 곳은 근무와 작업이 겹치면 주간 달력에 빨간 점선), `cowork: true` → 코워크 근무표가 다시 맞추는 곳
 
-**줄임말 (`PROJ_SHORT`)** — 긴 프로젝트 이름을 달력에서 짧게. 필요 없으면 `{}`.
+**줄임말 (`names.json`)** — 근무지·긴 프로젝트 이름을 좁은 칸에서 짧게. 앱·위젯·구글 캘린더가 모두 이 파일 하나를 읽어요. 필요 없으면 `places`, `projects`를 `{}`로.
 
-```js
-const PROJ_SHORT = { '긴 프로젝트 이름': '짧게' };
+```json
+{ "places": { "카페이름": "줄임" }, "projects": { "긴 프로젝트 이름": "짧게" } }
 ```
 
 ## 4. 사이트 켜기 (GitHub Pages)
@@ -72,10 +72,10 @@ const PROJ_SHORT = { '긴 프로젝트 이름': '짧게' };
 ### 아이폰 위젯 (Scriptable 앱)
 - `widget/scriptable-today.js` (오늘 할 일), `widget/scriptable-calendar.js` (달력)
 - 각 파일 맨 위 `SB_URL`, `SB_KEY`, `SITE`(내 사이트 주소)를 내 것으로 바꿔 Scriptable에 붙여 넣기. 처음 실행할 때 로그인 창이 떠요.
-- 달력 위젯은 `TEX`(초록 질감 그림 주소)도 내 사이트 주소로 바꾸고, 안의 `PROJ_SHORT`도 맞춰 주세요.
+- 달력·주 위젯은 `TEX`(초록 질감 그림 주소)와 `names.json` 주소도 내 사이트 주소로 바꿔 주세요.
 
 ### 구글 캘린더 연동 · 자동 백업 (`google/apps-script.js`)
-- https://script.google.com 에서 새 프로젝트 → 파일 내용 붙여 넣기 → 위쪽 `SB_URL`, `SB_KEY`, `SHORT`(근무지 줄임말) 바꾸기.
+- https://script.google.com 에서 새 프로젝트 → 파일 내용 붙여 넣기 → 위쪽 `SB_URL`, `SB_KEY`, `NAMES_URL`(내 사이트의 names.json) 바꾸기.
 - 프로젝트 설정 → 스크립트 속성에 `SB_EMAIL`, `SB_PASSWORD`(삼중일기 로그인 정보) 넣고 `setup` 실행.
 - 코워크 근무표 연동(`COWORK_JSON`)은 원래 주인 전용이라 넣지 않으면 꺼져 있어요.
 

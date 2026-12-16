@@ -4,12 +4,13 @@ const SB_KEY = 'sb_publishable_1K0Lv-tZWvz7udxxETYq0g_x7ETFShv';
 const DEMO = new URLSearchParams(location.search).has('demo');
 
 // 근무지 — 기본 근무 시간(요일: [시작분, 끝분]), 일요일 0
+// workOk: 근무하면서 작업도 할 수 있는 곳 (아닌 곳의 근무와 작업이 겹치면 주간 달력에 빨간 점선)
 const WORKPLACES = [
-  { name: '언더워터', short: '워터', keys: ['언더워터', '워터'], shifts: { 1: [1020, 1350], 2: [1020, 1350] }, rate: 10320, payday: 10 },
-  { name: '라운지돌돌', short: '돌돌', keys: ['라운지돌돌', '라운지', '돌돌'], shifts: { 4: [930, 1170], 5: [630, 1050] }, rate: 11000, payday: 25, juhu: true, holiday: '월요일' },
-  { name: '다락', short: '다락', keys: ['다락'], shifts: { 6: [660, 840], 0: [660, 840] }, rate: 11000, payday: 0 }, // 0 = 말일
+  { name: '언더워터', keys: ['언더워터', '워터'], shifts: { 1: [1020, 1350], 2: [1020, 1350] }, rate: 10320, payday: 10 },
+  { name: '라운지돌돌', keys: ['라운지돌돌', '라운지', '돌돌'], shifts: { 4: [930, 1170], 5: [630, 1050] }, rate: 11000, payday: 25, juhu: true, holiday: '월요일', workOk: true, cowork: true },   // cowork: 코워크 근무표가 근무를 다시 맞추는 곳
+  { name: '다락', keys: ['다락'], shifts: { 6: [660, 840], 0: [660, 840] }, rate: 11000, payday: 0 }, // 0 = 말일
   // 보관함 (지금은 가지 않는 근무지)
-  { name: '연우재', short: '연우재', keys: ['연우재'], shifts: { 1: [630, 870], 2: [630, 870], 3: [630, 870], 4: [630, 870], 5: [630, 870] }, rate: 11000, payday: null, archived: true },
+  { name: '연우재', keys: ['연우재'], shifts: { 1: [630, 870], 2: [630, 870], 3: [630, 870], 4: [630, 870], 5: [630, 870] }, rate: 11000, payday: null, archived: true },
 ];
 
 const TABS = [
@@ -20,8 +21,16 @@ const SOON = {
   projects: 'PROJECTS / 프로젝트', work: 'WORK / 근무', diary: 'DIARY / 일기',
   plants: 'PLANTS / 식물', stats: 'STATS / 통계',
 };
-// 좁은 칸에서 쓰는 줄임말
-const PROJ_SHORT = { 'toss 안정감 프로젝트': '피보테', '정원 다큐멘터리': '정원', '정원다큐멘터리': '정원', '콜마페 애니': '콜마페', '콜마페애니': '콜마페' };
+// 좁은 칸에서 쓰는 줄임말: names.json 한 곳에서 고침 (앱·위젯·구글 캘린더가 같이 읽음)
+const PROJ_SHORT = {};
+async function loadNames() {
+  try {
+    const r = await fetch('names.json', { cache: 'no-cache' }); if (!r.ok) return;
+    const j = await r.json();
+    Object.assign(PROJ_SHORT, j.projects || {});
+    for (const w of WORKPLACES) if (j.places?.[w.name]) w.short = j.places[w.name];
+  } catch (e) { /* 못 읽으면 풀네임 그대로 */ }
+}
 const shortName = (t) => PROJ_SHORT[String(t || '').trim()] || PROJ_SHORT[String(t || '').trim().toLowerCase()] || t;
 // 출근 시각 줄여 쓰기: 15:00→15, 16:30→163, 8:00→08, 9:20→920
 function workCode(min) {
@@ -399,12 +408,17 @@ function viewToday() {
   const r = running();
   const items = [
     ...evs.map((e) => ({ k: e.start_min ?? -1, h: `<div class="e" data-act="edit-event" data-id="${e.id}"><span class="t">${e.start_min != null ? workCode(e.start_min) : ''}</span><span class="n">${esc(shortName(e.title))}</span><span class="x">${e.end_min != null ? '~' + workCode(e.end_min) : noEndTask(e) ? '~?' : ''}</span></div>` })),
-    ...sessOf(day).map((s) => ({ k: minOfDay(s.start_at), h: `<div class="e"${s.end_at ? ` data-act="edit-sess" data-id="${s.id}"` : ''}><span class="t">${workCode(minOfDay(s.start_at))}</span><span class="n">${esc(sessLabel(s))}</span><span class="x">${s.end_at ? '~' + workCode(minOfDay(s.end_at)) : 'REC'}</span></div>` })),
+    ...sessOf(day).map((s) => ({ k: minOfDay(s.start_at), h: `<div class="e" data-act="edit-sess" data-id="${s.id}"><span class="t">${workCode(minOfDay(s.start_at))}</span><span class="n">${esc(sessLabel(s))}</span><span class="x">${s.end_at ? '~' + workCode(minOfDay(s.end_at)) : 'REC'}</span></div>` })),
   ].sort((a, b) => a.k - b.k);
   const active = S.projects.filter(isLive).sort((a, b) => a.pos - b.pos);
   // 지금 하는 작업: 돌고 있는 기록 → 가장 최근 기록 → 진행 중 첫 프로젝트
-  const lastS = S.sessions.slice().sort((a, b) => (a.start_at < b.start_at ? 1 : -1))[0];
-  const cur = (r && sessFull(r)) || (lastS && projOf(lastS.project_id)?.status === 'active' && sessFull(lastS)) || active[0]?.name;   // 여기는 풀네임
+  // 기록은 이제 작업 띠로 남으니, 지난 작업 띠와 예전 기록 중 가장 최근 것의 프로젝트
+  const p4 = (m) => String(m).padStart(4, '0'), nowK = `${today} ${p4(nowMinute())}`;
+  const lastP = [...S.sessions.map((s) => [`${s.day} ${p4(minOfDay(s.start_at))}`, s.project_id]),
+    ...S.events.filter((e) => e.kind === 'task' && e.project_id && e.start_min != null).map((e) => [`${e.day} ${p4(e.start_min)}`, e.project_id])]
+    .filter(([k]) => k <= nowK).sort((a, b) => (a[0] < b[0] ? 1 : -1))[0];
+  const lastProj = lastP && projOf(lastP[1]);
+  const cur = (r && sessFull(r)) || (lastProj?.status === 'active' && lastProj.name) || active[0]?.name;   // 여기는 풀네임
   const now = `<button class="bk nowbtn" data-act="log-open" aria-label="작업시간 기록하기">NOW WORKING${cur ? ` &#8212; ${esc(cur)}` : ''}</button>`;
   if (PHONE) return `${header(hsum)}
   <section class="ph">
@@ -449,7 +463,7 @@ function daySide() {
     ${(() => { const row = (e) => `<div class="ev" data-id="${e.id}" data-act="edit-event"><span class="t">${e.start_min != null ? workCode(e.start_min) : ''}</span><span class="n"><span class="${e.kind === 'task' ? 'rzs riso' + owE(e) : ''}">${esc(shortName(e.title))}</span>${e.end_min != null ? `<span class="et">~${workCode(e.end_min)}</span>` : noEndTask(e) ? '<span class="et">~?</span>' : ''}</span></div>`;
       const free = evs.filter((e) => e.start_min == null);   // 시간 없는 일정끼리는 끌어서 순서 바꾸기
       return (free.length ? `<div class="evf">${free.map(row).join('')}</div>` : '') + evs.filter((e) => e.start_min != null).map(row).join(''); })()}
-    ${sessOf(day).filter((s) => s.end_at).map((s) => `<div class="ev" data-id="${s.id}" data-act="edit-sess"><span class="t">${workCode(minOfDay(s.start_at))}</span><span class="n"><span class="rzs riso${owS(s)}">${esc(sessLabel(s))}</span><span class="et">~${workCode(minOfDay(s.end_at))}</span></span></div>`).join('')}
+    ${sessOf(day).map((s) => `<div class="ev" data-id="${s.id}" data-act="edit-sess"><span class="t">${workCode(minOfDay(s.start_at))}</span><span class="n"><span class="rzs riso${owS(s)}">${esc(sessLabel(s))}</span><span class="et">${s.end_at ? '~' + workCode(minOfDay(s.end_at)) : 'REC'}</span></span></div>`).join('')}
     <button class="addev" data-act="add-open">+ 일정 추가</button>
     <span class="lbl red">할 일 [ ${done} / ${todos.length} ]</span>
     <div class="todos">${todos.map(todoRow).join('')}</div>
@@ -533,17 +547,17 @@ function viewWeek() {
       const cls = plain ? '' : e.kind === 'work' ? 'work' : ['riso', 'riso2', 'riso3'][(k++ + i) % 3] + owE(e);
       const t = `${workCode(e.start_min)}${e.end_min != null ? '&#8211;' + workCode(e.end_min) : ''}`;
       const nm = e.kind === 'work' ? (wpOf(e)?.short || e.title) : shortName(e.title);
-      items.push({ a: e.start_min, b: plain ? e.start_min + 45 : e.end_min, plain, cls, work: e.kind === 'work', body: plain ? `${workCode(e.start_min)}${noEndTask(e) ? '~?' : ''}<br>${esc(nm)}` : `${esc(nm)}<br>${t}` });
+      items.push({ a: e.start_min, b: plain ? e.start_min + 45 : e.end_min, plain, cls, work: e.kind === 'work', ok: !!wpOf(e)?.workOk, task: e.kind === 'task', body: plain ? `${workCode(e.start_min)}${noEndTask(e) ? '~?' : ''}<br>${esc(nm)}` : `${esc(nm)}<br>${t}` });
     });
     weekSess += daySess(ds); weekPlan += dayPlan(ds);
     sessOf(ds).forEach((s, j) => {
       const a = minOfDay(s.start_at), b = s.end_at ? minOfDay(s.end_at) : nowMin;
-      items.push({ a, b: Math.max(b, a + 1), cls: ['riso', 'riso2', 'riso3'][(j + i + 1) % 3] + owS(s), body: `${esc(shortName(sessLabel(s)))}<br>${workCode(a)}&#8211;${s.end_at ? workCode(b) : ''}` });
+      items.push({ a, b: Math.max(b, a + 1), task: true, cls: ['riso', 'riso2', 'riso3'][(j + i + 1) % 3] + owS(s), body: `${esc(shortName(sessLabel(s)))}<br>${workCode(a)}&#8211;${s.end_at ? workCode(b) : ''}` });
     });
     items.sort((x, y) => x.a - y.a || y.b - x.b);
     // 근무는 칸 전체에 깔고, 그 위에 겹치는 작업·일정은 올려 놓는다 (칸을 쪼개지 않음)
     const works = items.filter((x) => x.work);
-    items.forEach((x) => { if (!x.work) x.over = works.some((w) => x.a < w.b && x.b > w.a); });
+    items.forEach((x) => { if (!x.work) { x.over = works.some((w) => x.a < w.b && x.b > w.a); x.clash = x.task && works.some((w) => !w.ok && x.a < w.b && x.b > w.a); } });
     const lanesEnd = []; let cluster = [], clusterEnd = -1;
     const flush = () => { const n = Math.max(1, ...cluster.map((x) => x.lane + 1)); cluster.forEach((x) => (x.n = n)); cluster = []; };
     for (const it of items.filter((x) => !x.work)) {
@@ -558,7 +572,7 @@ function viewWeek() {
       const top = Math.max(0, (it.a - H0) * PX);
       const h = it.plain ? null : Math.max(26, Math.min(HH * 14, (it.b - H0) * PX) - top);
       const pos = it.work ? '' : it.n > 1 ? `left:calc(${(it.lane / it.n) * 100}% + 2px);right:auto;width:calc(${100 / it.n}% - 4px);` : '';
-      return `<div class="blk ${it.cls}${it.over ? ' over' : ''}" style="${pos}top:${top}px;${h ? `height:${h}px` : ''}"><div class="bi">${it.body}</div></div>`;
+      return `<div class="blk ${it.cls}${it.over ? ' over' : ''}${it.clash ? ' clash' : ''}" style="${pos}top:${top}px;${h ? `height:${h}px` : ''}"><div class="bi">${it.body}</div></div>`;
     }).join('');
     let hae = '';
     if (hb) {
@@ -1569,12 +1583,12 @@ async function logSave() {
   const day = board.querySelector('.log-date')?.value || sh.day, v = sh.v;
   const a = v.sh * 60 + v.sm, b = a + v.dh * 60 + v.dm;
   if (b === a) { toast('작업한 시간을 정해 주세요'); return; }
-  const base = parseYmd(day), at = (mm) => new Date(base.getFullYear(), base.getMonth(), base.getDate(), 0, mm).toISOString();
-  const row = { project_id: p.id, title: p.name, day, start_at: at(a), end_at: at(b) };
+  // 기록도 초록 작업 띠 하나로 남김 (작업 기록·작업 일정을 따로 두지 않음)
+  const row = { day, title: p.name, kind: 'task', place: null, project_id: p.id, start_min: a, end_min: b };
   const tmp = { id: 'tmp' + Date.now(), ...row };
-  S.sessions.push(tmp); S.dialProj = p.id; closeSheet();
+  S.events.push(tmp); S.dialProj = p.id; closeSheet();
   toast(`${p.name} ${hm(a)}부터 ${dur(b - a)} 기록했어요`);
-  try { Object.assign(tmp, await api.insert('sessions', row)); } catch (e) { fail(e); S.sessions = S.sessions.filter((x) => x !== tmp); render(); }
+  try { Object.assign(tmp, await api.insert('events', row)); } catch (e) { fail(e); S.events = S.events.filter((x) => x !== tmp); render(); }
 }
 function addSheetHTML() {
   const d = parseYmd(S.sel);
@@ -1634,13 +1648,13 @@ function sheetHTML() {
   else if (t === 'event') {
     const tm = it.start_min != null ? ` &#183; ${hm(it.start_min)}${it.end_min != null ? '&#8211;' + hm(it.end_min) : ''}` : ' &#183; 하루 종일';
     head = `${KIND_KO[it.kind]} &#183; ${dayLabel(it.day)}${tm}`; title = esc(it.title);
-  } else { head = `작업 기록 &#183; ${dayLabel(it.day)} &#183; ${hm(minOfDay(it.start_at))}&#8211;${it.end_at ? hm(minOfDay(it.end_at)) : ''}`; title = esc(sessLabel(it)); }
+  } else { head = `작업 기록 &#183; ${dayLabel(it.day)} &#183; ${hm(minOfDay(it.start_at))}&#8211;${it.end_at ? hm(minOfDay(it.end_at)) : '지금 기록 중'}`; title = esc(sessLabel(it)); }
   const row = (d, l) => `<button class="sh-row" data-act="sh" data-do="${d}">${l}</button>`;
   let body = '';
   if (sh.mode === 'menu') {
     if (t === 'todo') body = row('edit', '수정하기') + row('tomorrow', '내일 하기') + row('date', '날짜 바꾸기') + row('toEvent', '일정으로 바꾸기') + row('del', '지우기');
     else if (t === 'event') body = (it.kind !== 'work' ? row('edit', '수정하기') : '') + row('time', '시간 바꾸기') + row('date', '날짜 바꾸기') + row('tomorrow', '내일 하기') + (it.kind !== 'work' ? row('kind', it.kind === 'task' ? '약속으로 바꾸기' : '작업으로 바꾸기') + row('toTodo', '할 일로 바꾸기') : '') + row('del', '지우기');
-    else body = row('time', '시간 바꾸기') + row('del', '지우기');
+    else body = (it.end_at ? '' : row('stop', '지금 멈추기')) + row('time', '시간 바꾸기') + row('del', '지우기');
   } else if (sh.mode === 'edit') {
     // 작업 일정은 프로젝트도 고르기 (고른 걸 다시 누르면 빼기)
     const isTask = t === 'event' && it.kind === 'task';
@@ -1670,6 +1684,7 @@ function sheetHTML() {
     <div class="sh-head"><span>${head}</span><button class="sh-x" data-act="sh-close" aria-label="닫기">&#215;</button></div>
     <div class="sh-title">${title}</div>
     <div class="sh-body">${body}</div>
+    ${t === 'event' && it.kind === 'work' && wpOf(it)?.cowork ? '<div class="mu sh-note">코워크 근무표와 연결되어 있으면 30분마다 근무표대로 다시 맞춰져요</div>' : ''}
   </div>`;
 }
 function initWheels() {
@@ -1730,6 +1745,7 @@ async function sheetDo(d) {
     const id = d.slice(3); sh.ep = sh.ep === id ? null : id;
     sh.txt = board.querySelector('.sh-form input')?.value; return render(true);
   }
+  if (d === 'stop') return upd({ end_at: new Date().toISOString() });   // 돌고 있던 기록 멈추기
   if (d === 'tomorrow') return upd({ day: ymd(addDays(parseYmd(it.day), 1)) });
   if (d === 'save-date') { const v = board.querySelector('.sh-date')?.value; if (v) return upd({ day: v }); return; }
   if (d === 'save-edit') {
@@ -1929,6 +1945,7 @@ setInterval(() => { if (!document.hidden) load(); }, 60000);
 
 // ───────── 시작
 async function start() {
+  await loadNames();
   if (DEMO) { S.user = { id: 'demo' }; route(); await load(); return; }
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm');
   sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true } });

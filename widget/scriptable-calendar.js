@@ -8,8 +8,14 @@ const TEX = 'https://seaside08.github.io/samjiwon/tex.jpg';
 const K = 'samjung_refresh';
 
 const INK = new Color('#141414'), PAPER = new Color('#fbfbf8'), RED = new Color('#e0352b'), GREEN = new Color('#5fd97c');
-const SHORT = { 언더워터: '워터', 라운지돌돌: '돌돌', 다락: '다락', 연우재: '연우재' };
-const PROJ_SHORT = { 'toss 안정감 프로젝트': '피보테', '정원 다큐멘터리': '정원', '정원다큐멘터리': '정원', '콜마페 애니': '콜마페', '콜마페애니': '콜마페' };
+// 줄임말은 사이트의 names.json 한 곳에서 고침 (못 받으면 지난번에 받은 것, 그것도 없으면 풀네임)
+let SHORT = {}, PROJ_SHORT = {};
+async function loadNames() {
+  let j = null;
+  try { const r = new Request('https://seaside08.github.io/samjiwon/names.json'); r.timeoutInterval = 8; j = await r.loadJSON(); Keychain.set('samjung_names', JSON.stringify(j)); }
+  catch (e) { try { if (Keychain.contains('samjung_names')) j = JSON.parse(Keychain.get('samjung_names')); } catch (e2) {} }
+  SHORT = (j && j.places) || {}; PROJ_SHORT = (j && j.projects) || {};
+}
 const shortName = (t) => PROJ_SHORT[String(t || '').trim()] || PROJ_SHORT[String(t || '').trim().toLowerCase()] || t;
 // 출근 시각 줄여 쓰기: 15:00→15, 16:30→163, 8:00→08, 9:20→920
 function workCode(min) {
@@ -104,7 +110,10 @@ function draw(size, data, tex, fam) {
   text(`${y0}. ${pad(m0 + 1)}`, P, P - 3, 160, 22, Font.boldMonospacedSystemFont(17));
   const workDays = new Set(events.filter((e) => e.kind === 'work' && e.day.startsWith(`${y0}-${pad(m0 + 1)}`)).map((e) => e.day)).size;
   const mPrefix = `${y0}-${pad(m0 + 1)}`;
-  const taskDays = new Set([...events.filter((e) => e.kind === 'task' && e.day.startsWith(mPrefix)).map((e) => e.day), ...(data.sessions || []).filter((x) => x.day.startsWith(mPrefix)).map((x) => x.day)]).size;
+  // 작업한 날만 셈: 시간을 정한 작업 중 이미 시작한 것 (앞으로 할 작업은 빼기, 앱과 같은 기준)
+  const tdy = ymd(new Date()), nowM = new Date().getHours() * 60 + new Date().getMinutes();
+  const started = (e) => e.start_min != null && (e.day < tdy || (e.day === tdy && e.start_min <= nowM));
+  const taskDays = new Set([...events.filter((e) => e.kind === 'task' && e.day.startsWith(mPrefix) && started(e)).map((e) => e.day), ...(data.sessions || []).filter((x) => x.day.startsWith(mPrefix)).map((x) => x.day)]).size;
   text(`작업 ${taskDays}일`, W - P - 120, P - 6, 120, 13, Font.boldMonospacedSystemFont(9), INK, 'right');
   text(`근무 ${workDays}일`, W - P - 120, P + 6, 120, 13, Font.boldMonospacedSystemFont(9), INK, 'right');
 
@@ -179,6 +188,7 @@ function evProj(e, projects) {
 
 async function main() {
   if ((args.queryParameters || {}).tap) return;   // 위젯을 눌러서 열린 경우: 미리보기 창 없이 바로 끝
+  await loadNames();
   const fam = config.widgetFamily || 'large';
   const w = new ListWidget();
   w.url = URLScheme.forRunningScript() + '?tap=1';   // 누르면 사이트 대신 Scriptable이 잠깐 열려 다시 그리기만 함
