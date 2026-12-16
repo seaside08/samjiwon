@@ -640,14 +640,15 @@ async function fillRoutine() {
 
 // ───────── 근무표 가져오기 (#import=… 링크)
 // { from, to, work: [[day, 근무지, 시작분, 끝분], …] } — 기간 안의 기존 근무는 지우고 바꿔 넣음
-// { from, to, places, events: [[day, kind, title, 시작분, 끝분, 프로젝트 이름], …] } — 작업은 프로젝트 이름으로 프로젝트에 묶음
+// { from, to, places, events: [[day, kind, title, 시작분, 끝분, 프로젝트 이름], …] } — 작업·약속은 프로젝트 이름으로 프로젝트에 묶음
+//   그 이름의 프로젝트가 없으면 '진행 중' 프로젝트로 새로 만듦
 //   같은 날짜·종류·제목의 일정이 이미 있으면 새로 넣지 않고 프로젝트만 맞춤 (같은 링크를 두 번 눌러도 겹치지 않게)
 // 가져올 일정 목록으로 정리: [{ day, kind, title, start_min, end_min, place, project_id }]
 const impProj = (name) => { const n = String(name || '').trim().toLowerCase(); return n ? S.projects.find((p) => String(p.name || '').trim().toLowerCase() === n) || null : null; };
 function impItems(I) {
   if (I.events) return I.events.map(([day, kind, title, a, b, proj]) => {
     const it = { day, kind, title, start_min: a ?? null, end_min: b ?? null, place: kind === 'work' ? title : null };
-    if (kind === 'task' && proj) { it.proj = proj; it.project_id = impProj(proj)?.id || null; }
+    if (kind !== 'work' && proj) { it.proj = proj; it.project_id = impProj(proj)?.id || null; }
     return it;
   });
   return (I.work || []).map(([day, place, a, b]) => ({ day, kind: 'work', title: place, start_min: a, end_min: b, place }));
@@ -659,7 +660,7 @@ function viewImport() {
   const rows = items.map((e) => {
     const d = parseYmd(e.day);
     const t = e.start_min == null ? '' : `${hm(e.start_min)}${e.end_min != null ? '&#8211;' + hm(e.end_min) : ''}`;
-    return `<div class="ir"><span>${md(e.day)} ${wdh(d.getDay())}</span><span>${e.kind === 'work' ? '' : `<span class="mu">${KIND_KO[e.kind]}</span> `}${esc(e.title)}${e.proj ? ` <span class="mu">· ${esc(shortName(e.proj))}${e.project_id ? '' : ' (없는 프로젝트)'}</span>` : ''}</span><span>${t}</span><span class="r">${e.kind === 'work' && e.end_min != null ? dur(e.end_min - e.start_min) : ''}</span></div>`;
+    return `<div class="ir"><span>${md(e.day)} ${wdh(d.getDay())}</span><span>${e.kind === 'work' ? '' : `<span class="mu">${KIND_KO[e.kind]}</span> `}${esc(e.title)}${e.proj ? ` <span class="mu">· ${esc(shortName(e.proj))}${e.project_id ? '' : ' (새 프로젝트)'}</span>` : ''}</span><span>${t}</span><span class="r">${e.kind === 'work' && e.end_min != null ? dur(e.end_min - e.start_min) : ''}</span></div>`;
   }).join('');
   const work = items.filter((e) => e.kind === 'work'), total = work.reduce((x, w) => x + (w.end_min - w.start_min), 0);
   return `${header(`일정 ${items.length}개 &#183; 근무 ${work.length}회 ${dur(total)}`)}
@@ -674,6 +675,14 @@ async function runImport() {
   const I = S.imp; if (!I) return;
   const items = impItems(I);
   try {
+    // 없는 프로젝트는 새로 만들고 묶기
+    const made = {};
+    for (const it of items) {
+      if (!it.proj || it.project_id) continue;
+      const key = String(it.proj).trim().toLowerCase();
+      if (!made[key]) { const p = await api.insert('projects', { name: String(it.proj).trim(), status: 'active', pos: Date.now() }); S.projects.push(p); made[key] = p; }
+      it.project_id = made[key].id;
+    }
     const cur = await api.list('events', I.from, I.to);
     const gone = cur.filter((x) => impHit(I, x));
     for (const e of gone) await api.remove('events', e.id);
@@ -688,7 +697,8 @@ async function runImport() {
     S.imp = null; S.loaded = [null, null];
     S.month = new Date(parseYmd(I.from).getFullYear(), parseYmd(I.from).getMonth(), 1);
     S.sel = I.from; location.hash = I.events ? '#cal' : '#work';
-    toast(I.events && add.length < items.length ? `일정 ${add.length}개를 넣고, 이미 있던 ${items.length - add.length}개는 프로젝트만 맞췄어요` : `일정 ${items.length}개를 달력에 넣었어요`);
+    const np = Object.keys(made).length;
+    toast((np ? `프로젝트 ${np}개를 새로 만들고, ` : '') + (I.events && add.length < items.length ? `일정 ${add.length}개를 넣고, 이미 있던 ${items.length - add.length}개는 프로젝트만 맞췄어요` : `일정 ${items.length}개를 달력에 넣었어요`));
   } catch (e) { fail(e); }
 }
 
