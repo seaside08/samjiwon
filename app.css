@@ -49,6 +49,17 @@ nav.tabs a.on{padding:3px 10px;margin-right:-10px;transform:rotate(-1.5deg)}
 .side .todo{gap:8px;font-size:14px}
 .side .ck{width:13px;height:13px;border-width:2px}
 
+/* 아침 브리핑 */
+.brief{display:flex;flex-direction:column;gap:4px;margin-bottom:30px;font-size:15px}
+.brief .lbl{font-size:13px;letter-spacing:.04em;margin-bottom:6px}
+.brief .br{display:flex;gap:14px;align-items:baseline;cursor:pointer}
+.brief .bn{flex:0 1 210px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brief .bw{flex:1 1 0;white-space:nowrap}
+.brief .bw b{font-weight:600}
+.brief .bd{flex:none;font-size:13px}
+.ph .brief{font-size:16px;margin-bottom:28px;gap:6px}
+.ph .brief .bn{flex-basis:140px}
+
 /* 오늘 오른쪽 */
 .today-side{width:400px;flex:none;display:flex;flex-direction:column;gap:6px}
 .sched{padding:21px 18px 23px;display:flex;flex-direction:column;gap:3px}

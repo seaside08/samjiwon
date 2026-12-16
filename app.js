@@ -115,6 +115,15 @@ const api = DEMO ? demoApi() : {
     const { data, error } = await sb.from('app_secrets').select('v').eq('k', k).maybeSingle();
     if (error) throw error; return data?.v || null;
   },
+  // 아침 브리핑용: 프로젝트에 붙은 작업 일정만 (날짜 범위 없이, 가벼운 칸만)
+  async tasks() {
+    let out = [];
+    for (let i = 0; ; i += 1000) {
+      const { data, error } = await sb.from('events').select('id,day,start_min,end_min,project_id,kind').eq('kind', 'task').not('project_id', 'is', null).range(i, i + 999);
+      if (error) throw error;
+      out = out.concat(data); if (data.length < 1000) return out;
+    }
+  },
   async recentDiary() {
     const { data, error } = await sb.from('days').select('day,diary').not('diary', 'is', null).neq('diary', '').order('day', { ascending: false }).limit(8);
     if (error) throw error; return data;
@@ -153,6 +162,7 @@ function demoApi() {
       { id: id(), day: d(-3), start_min: 1260, end_min: null, title: '습작 크로키', kind: 'task' },
       { id: id(), day: d(2), start_min: 1140, end_min: 1260, title: 'zine 원고', kind: 'task', project_id: 'p2' },
       { id: id(), day: d(3), start_min: 780, end_min: 900, title: '피보테 배경', kind: 'task', project_id: 'p1' },
+      { id: id(), day: d(0), start_min: 600, end_min: 840, title: '피보테 채색', kind: 'task', project_id: 'p1' },
     ],
     days: [{ day: d(0), diary: '오전에 피보테 배경 채색을 시작했다. 색을 두 번 갈아엎었는데 세 번째가 마음에 든다.' },
       { day: d(-1), diary: '언더워터 마감하고 늦게 귀가. 손이 피곤함.' }, { day: d(-2), diary: '선화 끝. 피보테 1차 전달.' }],
@@ -187,6 +197,7 @@ function demoApi() {
     async saveDay(day, patch) { const r = db.days.find((x) => x.day === day); r ? Object.assign(r, patch) : db.days.push({ day, ...patch }); },
     async all(table) { return db[table].map((r) => ({ ...r })); },
     async insertMany(table, rows) { const out = rows.map((r) => ({ id: id(), ...r })); db[table].push(...out); return out.map((r) => ({ ...r })); },
+    async tasks() { return db.events.filter((e) => e.kind === 'task' && e.project_id).map((r) => ({ ...r })); },
     async recentDiary() { return db.days.filter((r) => r.diary).sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, 8).map((r) => ({ ...r })); },
     async upsertLog(plant_id, day, patch) {
       let r = db.plant_logs.find((x) => x.plant_id === plant_id && x.day === day);
@@ -214,10 +225,11 @@ async function load() {
   const job = (async () => {
     try {
       const [lf, lt] = plantRange();
-      const [todos, events, days, projects, sessions, plants, plogs, recent] = await Promise.all([
+      const [todos, events, days, projects, sessions, plants, plogs, recent, tasks] = await Promise.all([
         api.list('todos', from, to), api.list('events', from, to), api.list('days', from, to),
-        api.all('projects'), api.all('sessions'), api.all('plants'), api.list('plant_logs', lf, lt), api.recentDiary(),
+        api.all('projects'), api.all('sessions'), api.all('plants'), api.list('plant_logs', lf, lt), api.recentDiary(), api.tasks(),
       ]);
+      S.taskAll = tasks;
       if (DEMO) S.hae = await api.list('partner_shifts', from, to);
       else if (S.haeOn) haeLoad();
       S.todos = todos; S.events = events;
@@ -397,6 +409,32 @@ function todoRow(t) {
 const addForm = (kind, label, style = '') =>
   `<form class="add" data-add="${kind}" style="${style}"><span class="plus" aria-hidden="true">+</span><input aria-label="${label}" autocomplete="off" enterkeyhint="done"></form>`;
 
+// ───────── 아침 브리핑: 진행 중 프로젝트마다 오늘(또는 다음) 작업 · 끝 날짜까지 남은 날
+// 불러온 범위 안은 S.events(고친 것 바로 반영), 범위 밖은 S.taskAll
+function projTasks(pid) {
+  const [a, b] = S.loaded || [];
+  const inR = (d) => a && d >= a && d <= b;
+  return [...S.events.filter((e) => e.kind === 'task' && e.project_id === pid),
+    ...(S.taskAll || []).filter((e) => e.project_id === pid && !inR(e.day))];
+}
+function brief(day) {
+  const dayN = (x) => Math.round((parseYmd(x) - parseYmd(day)) / 864e5);
+  const rows = S.projects.filter(isLive).map((p) => {
+    const ts = projTasks(p.id).filter((e) => e.day >= day).sort((x, y) => (x.day < y.day ? -1 : x.day > y.day ? 1 : (x.start_min ?? -1) - (y.start_min ?? -1)));
+    const tod = ts.filter((e) => e.day === day), nx = ts.find((e) => e.day > day);
+    const tm = (e) => (e.start_min != null ? `${workCode(e.start_min)}${e.end_min != null ? '~' + workCode(e.end_min) : ''}` : '시간 미정');
+    let what, key;
+    if (tod.length) { what = `<b class="red">오늘 ${tm(tod[0])}</b>${tod.length > 1 ? ` 외 ${tod.length - 1}` : ''}`; key = '0'; }
+    else if (nx) { const d = parseYmd(nx.day); what = `다음 ${md(nx.day)} ${wdh(d.getDay())}`; key = '1' + nx.day; }
+    else { what = '<span class="mu">잡힌 작업 없음</span>'; key = '2'; }
+    const left = p.end_day ? dayN(p.end_day) : null;
+    const dd = left == null ? '' : left > 0 ? `D-${left}` : left === 0 ? 'D-DAY' : '<span class="red">끝 날짜 지남</span>';
+    return { key, pos: p.pos, h: `<div class="br" data-act="brief-proj" data-id="${p.id}"><span class="bn">${esc(p.name)}</span><span class="bw">${what}</span><span class="bd">${dd}</span></div>` };
+  }).sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : x.pos - y.pos));
+  if (!rows.length) return '';
+  return `<div class="brief"><span class="lbl">BRIEFING / 프로젝트</span>${rows.map((r) => r.h).join('')}</div>`;
+}
+
 function viewToday() {
   const today = todayStr(), day = S.todoDay || today;
   const hsum = `${day === today ? '오늘' : `${pad(parseYmd(day).getMonth() + 1)}/${pad(parseYmd(day).getDate())}`} 근무 ${dur(dayWork(day))} &#183; 작업 ${dur(daySess(day))}${planTxt(dayPlan(day))}`;
@@ -422,6 +460,7 @@ function viewToday() {
   const now = `<button class="bk nowbtn" data-act="log-open" aria-label="작업시간 기록하기">NOW WORKING${cur ? ` &#8212; ${esc(cur)}` : ''}</button>`;
   if (PHONE) return `${header(hsum)}
   <section class="ph">
+    ${day === today ? brief(day) : ''}
     <div class="row">${lbl}<span class="red" style="font-size:16px">[ ${done} / ${todos.length} ]</span></div>
     <div class="todos">${todos.map(todoRow).join('')}</div>
     ${addForm('todo', '할 일 추가', 'margin-top:12px')}
@@ -431,6 +470,7 @@ function viewToday() {
   return `${header(hsum)}
   <div class="main" style="gap:36px">
     <section class="left">
+      ${day === today ? brief(day) : ''}
       <div class="row">${lbl}<span class="red" style="font-size:15px">[ ${done} / ${todos.length} ]</span></div>
       <div class="todos">${todos.map(todoRow).join('')}</div>
       ${addForm('todo', '할 일 추가', 'margin-top:14px;width:75%')}
@@ -1411,6 +1451,7 @@ function handleMore(act, el, ev) {
   if (act === 'period-clear') { const p = projOf(S.sheet?.pid); S.sheet = null; if (p) saveProj(p, { start_day: null, end_day: null }); else render(true); return true; }
   if (act === 'edit-sess') { openSheet('sess', el.dataset.id); return true; }
   // 프로젝트
+  if (act === 'brief-proj') { S.proj = el.dataset.id; S.projOpen = true; S.projArchive = false; location.hash = 'projects'; if (PHONE) scrollTo(0, 0); return true; }
   if (act === 'proj') { S.proj = el.dataset.id; S.projOpen = true; render(); if (PHONE) scrollTo(0, 0); return true; }
   if (act === 'proj-back') { S.projOpen = false; render(); return true; }
   if (act === 'proj-archive') { S.projArchive = !S.projArchive; S.proj = null; render(); return true; }
