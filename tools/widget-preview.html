@@ -57,8 +57,8 @@ const FAKE = {
   todos: [{ text: '물 주기 · 인천사는 아빠친구', done: false }, { text: '정원 렌더 체크', done: false }, { text: '연하장 스케치 두 장', done: false }, { text: '돌돌 오픈 준비', done: true }, { text: '인스타 글 다듬기', done: false }],
   events: [{ project_id: 'g', start_min: 600, end_min: 840 }],
   projects: [{ id: 'g', name: '정원다큐' }],
-  proj: { g: ['10~11 어제 렌더본 다시 보고 고칠 컷 세 개 고르기', '11~13 고른 컷 색 맞추고 다시 렌더 걸기', '13~14 렌더 도는 동안 엔딩 크레딧 글자 정리'] },
-  idea: '근무 사이 빈 저녁이 있어요. 대만에서 찍은 사진 중 30장만 골라 작은 진의 목차를 잡아 보면 어떨까요? 장소별로 묶을지 하루 순서로 묶을지만 정해도 다음 일정을 넣기 쉬워져요.',
+  proj: { note: '정원다큐는 오늘 새 장면을 늘리기보다 지금 있는 컷의 색을 한 톤으로 맞추는 데 쓰면 좋겠어요. 끝이 보이는 시점이라 통일감이 제일 크게 보여요.' },
+  idea: { note: '근무 사이 빈 저녁이 있어요. 대만에서 찍은 사진 중 30장만 골라 작은 진의 목차를 잡아 보면 어떨까요? 장소별로 묶을지 하루 순서로 묶을지만 정해도 다음 일정을 넣기 쉬워져요.' },
 };
 const mode = Q.get('brief') || 'proj';
 class Request { constructor(u) { this.u = u; } async loadJSON() {
@@ -66,7 +66,7 @@ class Request { constructor(u) { this.u = u; } async loadJSON() {
   if (u.includes('/todos')) return FAKE.todos;
   if (u.includes('/events')) return mode === 'proj' ? FAKE.events : [];
   if (u.includes('/projects')) return FAKE.projects;
-  if (u.includes('/days')) return mode === 'none' ? [] : [{ brief: mode === 'proj' ? FAKE.proj : { idea: FAKE.idea } }];
+  if (u.includes('/days')) return mode === 'none' ? [] : [{ brief: mode === 'proj' ? FAKE.proj : FAKE.idea }];
   return [];
 } }
 const Keychain = { contains: () => true, get: () => JSON.stringify({ t: 'x', exp: Date.now() + 1e6 }), set() {}, remove() {} };

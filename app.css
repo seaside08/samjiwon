@@ -52,13 +52,18 @@ nav.tabs a.on{padding:3px 10px;margin-right:-10px;transform:rotate(-1.5deg)}
 /* 아침 브리핑 */
 .brief{display:flex;flex-direction:column;gap:14px;margin-bottom:30px;font-size:15px;max-width:540px}
 .brief .lbl{font-size:13px;letter-spacing:.04em;margin:0}
-.brief .bh{display:flex;gap:14px;align-items:baseline;cursor:pointer}
+.brief .bps{display:flex;flex-wrap:wrap;gap:6px 22px}
+.brief .bh{display:flex;gap:10px;align-items:baseline;cursor:pointer}
 .brief .bn{font-weight:600}
 .brief .bwt{font-size:13px;font-weight:600}
-.brief .bs{margin:6px 0 0;padding-left:28px;font-size:14px;line-height:1.5}
-.brief .bx{margin:6px 0 0;font-size:14px;line-height:1.5}
+.brief .bx{margin:0;font-size:14px;line-height:1.6}
+.sugs{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.todo.sug{cursor:pointer;opacity:.45}
+.todo.sug .ck{border-style:dashed;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;line-height:1}
+.todo.sug .tx{cursor:pointer}
+.ph .sugs{gap:12px;margin-top:12px}
 .ph .brief{font-size:16px;margin-bottom:28px}
-.ph .brief .bs,.ph .brief .bx{font-size:15px}
+.ph .brief .bx{font-size:15px}
 
 /* 오늘 오른쪽 */
 .today-side{width:400px;flex:none;display:flex;flex-direction:column;gap:6px}

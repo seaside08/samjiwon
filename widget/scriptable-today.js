@@ -61,7 +61,7 @@ async function get(path, tk, again) {
 }
 const todos = (tk) => get(`todos?select=text,tag,done&day=eq.${today}&order=done.asc,pos.asc`, tk);
 
-// 아침 브리핑: 앱 오늘 탭과 같은 규칙 (오늘 작업이 잡힌 프로젝트 → 이름 · 시간 · 단계, 없으면 제안 글)
+// 아침 브리핑: 앱 오늘 탭과 같은 규칙 (오늘 작업이 잡힌 프로젝트 이름 · 시간 + Claude가 구어체로 쓴 방향 제안 note)
 const hh = (m) => String(Math.floor(m / 60)) + (m % 60 ? ':' + pad(m % 60) : '');
 async function briefing(tk) {
   const [ev, dy] = await Promise.all([
@@ -69,25 +69,14 @@ async function briefing(tk) {
     get(`days?select=brief&day=eq.${today}`, tk),
   ]);
   const notes = (dy[0] && dy[0].brief) || {};
+  const note = notes.note || notes.idea || '';
   const ids = [...new Set(ev.map((e) => e.project_id))];
   const names = ids.length ? await get(`projects?select=id,name&id=in.(${ids.join(',')})`, tk) : [];
   const projs = ids.filter((id) => names.some((n) => n.id === id)).map((id) => ({
     name: names.find((n) => n.id === id).name,
     time: ev.filter((e) => e.project_id === id).map((e) => (e.start_min != null ? hh(e.start_min) + (e.end_min != null ? '~' + hh(e.end_min) : '') : '시간 미정')).join(', '),
-    steps: Array.isArray(notes[id]) ? notes[id] : [],
   }));
-  if (projs.length) return { projs };
-  if (notes.idea) return { idea: notes.idea };
-  return null;
-}
-// 지금 시각에 맞는 단계 하나 ('10~11 …'처럼 시간으로 시작하면 그 시간을 봄)
-function nowStep(steps) {
-  const h = now.getHours() + now.getMinutes() / 60;
-  for (const s of steps) {
-    const m = s.match(/^(\d{1,2})(?::(\d\d))?\s*~\s*(\d{1,2})(?::(\d\d))?/);
-    if (!m || h < +m[3] + (+m[4] || 0) / 60) return s;
-  }
-  return steps[steps.length - 1];
+  return projs.length || note ? { projs, note } : null;
 }
 
 // 체크 칸: 검은 테두리 네모, 완료면 안을 꽉 채우는 빨간 X
@@ -180,7 +169,7 @@ function header(stack, list, fam, br) {
   const lb = box.addText(left == null ? 'TODAY' : `TODAY ${left}`);
   lb.font = Font.boldMonospacedSystemFont(17);
   lb.textColor = PAPER;
-  if (br && br.projs && fam !== 'small') {          // 머리 줄 옆에 오늘 프로젝트 이름과 시간
+  if (br && br.projs.length && fam !== 'small') {          // 머리 줄 옆에 오늘 프로젝트 이름과 시간
     top.addSpacer(10);
     const p = br.projs[0];
     const nm = top.addText(p.name); nm.font = Font.boldSystemFont(15); nm.textColor = INK; nm.lineLimit = 1;
@@ -191,23 +180,14 @@ function header(stack, list, fam, br) {
   top.addSpacer();
 }
 
-// 브리핑 줄: 중간 크기는 지금 할 단계 한 줄(제안 글은 두 줄), 큰 크기는 단계 전부
+// 브리핑 글: 중간 두 줄, 큰 다섯 줄, 작은 크기는 프로젝트 이름과 시간 한 줄
 function briefLines(stack, br, fam) {
-  const line = (str, lim, size) => { const t = stack.addText(str); t.font = Font.systemFont(size); t.textColor = INK; t.lineLimit = lim; return t; };
   if (fam === 'small') {
-    if (br.projs) { const p = br.projs[0]; const t = stack.addText(`${p.name} ${p.time}`); t.font = Font.boldSystemFont(12); t.textColor = RED; t.lineLimit = 1; }
+    if (br.projs.length) { const p = br.projs[0]; const t = stack.addText(`${p.name} ${p.time}`); t.font = Font.boldSystemFont(12); t.textColor = RED; t.lineLimit = 1; }
     return;
   }
-  if (br.idea) { line(br.idea, fam === 'large' ? 4 : 2, 13); return; }
-  if (fam === 'large') {
-    br.projs.forEach((p, i) => {
-      if (i) { const t = stack.addText(`${p.name}  ${p.time}`); t.font = Font.boldSystemFont(14); t.textColor = INK; t.lineLimit = 1; }
-      p.steps.forEach((s, k) => line(`${k + 1}. ${s}`, 1, 13));
-    });
-    return;
-  }
-  const s = br.projs[0].steps.length ? nowStep(br.projs[0].steps) : '';
-  if (s) line(s, 1, 13);
+  if (!br.note) return;
+  const t = stack.addText(br.note); t.font = Font.systemFont(13); t.textColor = INK; t.lineLimit = fam === 'large' ? 5 : 2;
 }
 
 // 한 열: 위에서부터 고른 간격으로
@@ -272,8 +252,7 @@ function build(list, err, br) {
   const bl = w.addStack(); bl.layoutVertically(); bl.spacing = 3;
   briefLines(bl, br, fam);
   w.addSpacer(fam === 'large' ? 10 : 6);
-  const steps = br.projs ? br.projs.reduce((a, p, i) => a + p.steps.length + (i ? 1 : 0), 0) : 3;
-  const perCol = fam === 'large' ? Math.max(3, 9 - steps) : fam === 'small' ? 3 : 2;
+  const perCol = fam === 'large' ? 6 : fam === 'small' ? 3 : 2;
   const { items, more } = fit(perCol * cols);
   const cells = items.map((t) => (c) => item(c, t, size, maxW));
   if (more) cells.push(moreCell(more));
