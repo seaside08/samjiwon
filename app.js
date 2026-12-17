@@ -115,15 +115,6 @@ const api = DEMO ? demoApi() : {
     const { data, error } = await sb.from('app_secrets').select('v').eq('k', k).maybeSingle();
     if (error) throw error; return data?.v || null;
   },
-  // 아침 브리핑용: 프로젝트에 붙은 작업 일정만 (날짜 범위 없이, 가벼운 칸만)
-  async tasks() {
-    let out = [];
-    for (let i = 0; ; i += 1000) {
-      const { data, error } = await sb.from('events').select('id,day,start_min,end_min,project_id,kind').eq('kind', 'task').not('project_id', 'is', null).range(i, i + 999);
-      if (error) throw error;
-      out = out.concat(data); if (data.length < 1000) return out;
-    }
-  },
   async recentDiary() {
     const { data, error } = await sb.from('days').select('day,diary').not('diary', 'is', null).neq('diary', '').order('day', { ascending: false }).limit(8);
     if (error) throw error; return data;
@@ -164,7 +155,8 @@ function demoApi() {
       { id: id(), day: d(3), start_min: 780, end_min: 900, title: '피보테 배경', kind: 'task', project_id: 'p1' },
       { id: id(), day: d(0), start_min: 600, end_min: 840, title: '피보테 채색', kind: 'task', project_id: 'p1' },
     ],
-    days: [{ day: d(0), brief: { p1: '오늘 10~14 채색. 납품까지 16일, 남은 배경은 한 장이라 이번 주에 채색까지 끝내면 여유가 생겨요.', p2: '표지 레이아웃이 할 일에 있어요. 다음 작업은 내일 저녁 원고.' }, diary: '오전에 피보테 배경 채색을 시작했다. 색을 두 번 갈아엎었는데 세 번째가 마음에 든다.' },
+    days: [{ day: d(0), brief: { p1: ['10~11 어제 선화 다시 보고 오늘 채색할 배경 한 장 고르기', '11~13 큰 색면 먼저 깔기 (하늘 · 땅 · 건물 세 덩어리)', '13~14 빛 방향 정하고 그림자 한 번에 얹기, 끝나면 저장본 하나 보내 두기'] }, diary: '오전에 피보테 배경 채색을 시작했다. 색을 두 번 갈아엎었는데 세 번째가 마음에 든다.' },
+      { day: d(1), brief: { idea: '근무 사이 빈 저녁이 있어요. 대만에서 찍은 사진 중 30장만 골라 작은 진의 목차를 잡아 보면 어떨까요? 장소별로 묶을지 하루 순서로 묶을지만 정해도 다음 일정을 넣기 쉬워져요.' } },
       { day: d(-1), diary: '언더워터 마감하고 늦게 귀가. 손이 피곤함.' }, { day: d(-2), diary: '선화 끝. 피보테 1차 전달.' }],
     projects: [
       { id: 'p1', name: '피보테 배경 외주', stages: ['선화', '채색', '납품'], stage: 1, start_day: d(-15), end_day: d(16), pay: 400000, programs: '클립스튜디오, 포토샵', link: 'https://youtu.be/', note: '단편에 들어갈 배경 두 장.', status: 'active', pos: 1 , category: '외주', people: '스튜디오 피보테 (담당 김OO)', output: '배경 일러스트 2장 · 3840×2160 · 디지털'},
@@ -197,7 +189,6 @@ function demoApi() {
     async saveDay(day, patch) { const r = db.days.find((x) => x.day === day); r ? Object.assign(r, patch) : db.days.push({ day, ...patch }); },
     async all(table) { return db[table].map((r) => ({ ...r })); },
     async insertMany(table, rows) { const out = rows.map((r) => ({ id: id(), ...r })); db[table].push(...out); return out.map((r) => ({ ...r })); },
-    async tasks() { return db.events.filter((e) => e.kind === 'task' && e.project_id).map((r) => ({ ...r })); },
     async recentDiary() { return db.days.filter((r) => r.diary).sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, 8).map((r) => ({ ...r })); },
     async upsertLog(plant_id, day, patch) {
       let r = db.plant_logs.find((x) => x.plant_id === plant_id && x.day === day);
@@ -225,11 +216,10 @@ async function load() {
   const job = (async () => {
     try {
       const [lf, lt] = plantRange();
-      const [todos, events, days, projects, sessions, plants, plogs, recent, tasks] = await Promise.all([
+      const [todos, events, days, projects, sessions, plants, plogs, recent] = await Promise.all([
         api.list('todos', from, to), api.list('events', from, to), api.list('days', from, to),
-        api.all('projects'), api.all('sessions'), api.all('plants'), api.list('plant_logs', lf, lt), api.recentDiary(), api.tasks(),
+        api.all('projects'), api.all('sessions'), api.all('plants'), api.list('plant_logs', lf, lt), api.recentDiary(),
       ]);
-      S.taskAll = tasks;
       if (DEMO) S.hae = await api.list('partner_shifts', from, to);
       else if (S.haeOn) haeLoad();
       S.todos = todos; S.events = events;
@@ -409,39 +399,28 @@ function todoRow(t) {
 const addForm = (kind, label, style = '') =>
   `<form class="add" data-add="${kind}" style="${style}"><span class="plus" aria-hidden="true">+</span><input aria-label="${label}" autocomplete="off" enterkeyhint="done"></form>`;
 
-// ───────── 아침 브리핑: 진행 중 프로젝트마다 오늘(또는 다음) 작업 · 끝 날짜까지 남은 날
-// 불러온 범위 안은 S.events(고친 것 바로 반영), 범위 밖은 S.taskAll
-function projTasks(pid) {
-  const [a, b] = S.loaded || [];
-  const inR = (d) => a && d >= a && d <= b;
-  return [...S.events.filter((e) => e.kind === 'task' && e.project_id === pid),
-    ...(S.taskAll || []).filter((e) => e.project_id === pid && !inR(e.day))];
-}
-// 글 방식: 그날 days.brief({프로젝트 id: 짧은 글})가 있으면 그 글을, 없는 프로젝트는 자동 한 줄
+// 아침 브리핑 (Claude가 아침에 days.brief 에 써 넣음)
+// · 그날 작업이 잡힌 프로젝트만: 이름 · 시간 · 잘게 나눈 단계  — brief = { <project_id>: ['단계', …] }
+// · 잡힌 프로젝트가 없는 날: 새 방향 제안 한 덩어리 — brief.idea = '글'
+// · 글이 아직 없으면 오늘 프로젝트 이름과 시간만
 function brief(day) {
-  const dayN = (x) => Math.round((parseYmd(x) - parseYmd(day)) / 864e5);
-  const fold = PHONE && localStorage.getItem('briefFold') === day;   // 휴대폰: 접으면 그날은 접힌 채로
-  const notes = fold ? {} : S.days[day]?.brief || {};
-  const rows = S.projects.filter(isLive).map((p) => {
-    const ts = projTasks(p.id).filter((e) => e.day >= day).sort((x, y) => (x.day < y.day ? -1 : x.day > y.day ? 1 : (x.start_min ?? -1) - (y.start_min ?? -1)));
-    const tod = ts.filter((e) => e.day === day), nx = ts.find((e) => e.day > day);
-    const tm = (e) => (e.start_min != null ? `${workCode(e.start_min)}${e.end_min != null ? '~' + workCode(e.end_min) : ''}` : '시간 미정');
-    let what, key;
-    if (tod.length) { what = `<b class="red">오늘 ${tm(tod[0])}</b>${tod.length > 1 ? ` 외 ${tod.length - 1}` : ''}`; key = '0'; }
-    else if (nx) { const d = parseYmd(nx.day); what = `다음 ${md(nx.day)} ${wdh(d.getDay())}`; key = '1' + nx.day; }
-    else { what = '<span class="mu">잡힌 작업 없음</span>'; key = '2'; }
-    const left = p.end_day ? dayN(p.end_day) : null;
-    const dd = left == null ? '' : left > 0 ? `D-${left}` : left === 0 ? 'D-DAY' : '<span class="red">끝 날짜 지남</span>';
-    const note = notes[p.id];
-    const h = note
-      ? `<div class="br bt" data-act="brief-proj" data-id="${p.id}"><span class="bh"><span class="bn">${esc(p.name)}</span>${tod.length ? `<b class="red bwt">${tm(tod[0])}</b>` : ''}<span class="bd">${dd}</span></span><span class="bx">${esc(note)}</span></div>`
-      : `<div class="br" data-act="brief-proj" data-id="${p.id}"><span class="bn">${esc(p.name)}</span><span class="bw">${what}</span><span class="bd">${dd}</span></div>`;
-    return { key, pos: p.pos, h };
-  }).sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : x.pos - y.pos));
-  if (!rows.length) return '';
-  const hasTxt = Object.keys(S.days[day]?.brief || {}).length;
-  const lbl = PHONE && hasTxt ? `<span class="lbl" data-act="brief-fold" role="button">BRIEFING / 프로젝트 ${fold ? '&#9662;' : '&#9652;'}</span>` : '<span class="lbl">BRIEFING / 프로젝트</span>';
-  return `<div class="brief${Object.keys(notes).length ? ' txt' : ''}">${lbl}${rows.map((r) => r.h).join('')}</div>`;
+  const notes = S.days[day]?.brief || {};
+  const tm = (e) => (e.start_min != null ? `${workCode(e.start_min)}${e.end_min != null ? '~' + workCode(e.end_min) : ''}` : '시간 미정');
+  const byP = new Map();
+  for (const e of eventsOf(day).filter((x) => x.kind === 'task' && x.project_id && projOf(x.project_id))) {
+    if (!byP.has(e.project_id)) byP.set(e.project_id, []); byP.get(e.project_id).push(e);
+  }
+  let body = '';
+  if (byP.size) {
+    body = [...byP].map(([pid, es]) => {
+      const steps = Array.isArray(notes[pid]) ? notes[pid] : [];
+      return `<div class="bp"><span class="bh" data-act="brief-proj" data-id="${pid}"><span class="bn">${esc(projOf(pid).name)}</span><b class="red bwt">${es.map(tm).join(', ')}</b></span>${steps.length ? `<ol class="bs">${steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}</div>`;
+    }).join('');
+  } else if (notes.idea) {
+    body = `<div class="bp"><span class="bh"><span class="bn">오늘은 잡힌 프로젝트가 없어요</span></span><p class="bx">${esc(notes.idea)}</p></div>`;
+  }
+  if (!body) return '';
+  return `<div class="brief"><span class="lbl">BRIEFING</span>${body}</div>`;
 }
 
 function viewToday() {
@@ -469,7 +448,7 @@ function viewToday() {
   const now = `<button class="bk nowbtn" data-act="log-open" aria-label="작업시간 기록하기">NOW WORKING${cur ? ` &#8212; ${esc(cur)}` : ''}</button>`;
   if (PHONE) return `${header(hsum)}
   <section class="ph">
-    ${day === today ? brief(day) : ''}
+    ${brief(day)}
     <div class="row">${lbl}<span class="red" style="font-size:16px">[ ${done} / ${todos.length} ]</span></div>
     <div class="todos">${todos.map(todoRow).join('')}</div>
     ${addForm('todo', '할 일 추가', 'margin-top:12px')}
@@ -479,7 +458,7 @@ function viewToday() {
   return `${header(hsum)}
   <div class="main" style="gap:36px">
     <section class="left">
-      ${day === today ? brief(day) : ''}
+      ${brief(day)}
       <div class="row">${lbl}<span class="red" style="font-size:15px">[ ${done} / ${todos.length} ]</span></div>
       <div class="todos">${todos.map(todoRow).join('')}</div>
       ${addForm('todo', '할 일 추가', 'margin-top:14px;width:75%')}
@@ -1460,7 +1439,6 @@ function handleMore(act, el, ev) {
   if (act === 'period-clear') { const p = projOf(S.sheet?.pid); S.sheet = null; if (p) saveProj(p, { start_day: null, end_day: null }); else render(true); return true; }
   if (act === 'edit-sess') { openSheet('sess', el.dataset.id); return true; }
   // 프로젝트
-  if (act === 'brief-fold') { const d = todayStr(); localStorage.getItem('briefFold') === d ? localStorage.removeItem('briefFold') : localStorage.setItem('briefFold', d); render(); return true; }
   if (act === 'brief-proj') { S.proj = el.dataset.id; S.projOpen = true; S.projArchive = false; location.hash = 'projects'; if (PHONE) scrollTo(0, 0); return true; }
   if (act === 'proj') { S.proj = el.dataset.id; S.projOpen = true; render(); if (PHONE) scrollTo(0, 0); return true; }
   if (act === 'proj-back') { S.projOpen = false; render(); return true; }
