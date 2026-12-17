@@ -55,7 +55,7 @@ nav.tabs a.on{padding:3px 10px;margin-right:-10px;transform:rotate(-1.5deg)}
 .brief .bh{display:flex;gap:14px;align-items:baseline;cursor:pointer}
 .brief .bn{font-weight:600}
 .brief .bwt{font-size:13px;font-weight:600}
-.brief .bs{margin:6px 0 0;padding-left:22px;font-size:14px;line-height:1.5}
+.brief .bs{margin:6px 0 0;padding-left:28px;font-size:14px;line-height:1.5}
 .brief .bx{margin:6px 0 0;font-size:14px;line-height:1.5}
 .ph .brief{font-size:16px;margin-bottom:28px}
 .ph .brief .bs,.ph .brief .bx{font-size:15px}
