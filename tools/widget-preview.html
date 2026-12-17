@@ -1,0 +1,79 @@
+<!doctype html><meta charset="utf-8"><title>위젯 미리보기</title>
+<!-- 미리보기용: Scriptable 위젯 스크립트를 가짜 데이터로 브라우저에 그려 봄 (?w=today&f=medium&brief=proj|idea|none) -->
+<style>
+body{margin:0;padding:0;background:#c9cdd2;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;display:flex;flex-wrap:wrap;gap:30px;align-items:flex-start}
+.w{border-radius:22px;overflow:hidden;position:relative;box-shadow:0 2px 10px #0003}
+.s{display:flex;min-width:0}.s.v{flex-direction:column}
+.t{white-space:pre-wrap;word-break:keep-all;overflow:hidden}
+.cap{width:100%;font:600 13px monospace;color:#333}
+</style><body>
+<script>
+if (new URLSearchParams(location.search).has('all')) {
+  document.body.style.padding = '20px';
+  for (const [f, b, w, h] of [['medium', 'proj', 380, 200], ['medium', 'idea', 380, 200], ['small', 'proj', 200, 200], ['large', 'proj', 380, 410]]) {
+    const i = document.createElement('iframe'); i.src = `?f=${f}&brief=${b}`; i.style.cssText = `border:0;width:${w + 20}px;height:${h + 30}px`; document.body.append(i);
+  }
+  throw 0;
+}
+const Q = new URLSearchParams(location.search);
+const SIZES = { small: [170, 170], medium: [364, 170], large: [364, 382] };
+const css = (c) => (c && c.hex) || c;
+class Color { constructor(h) { this.hex = h; } static white() { return new Color('#fff'); } }
+class Size { constructor(w, h) { this.width = w; this.height = h; } }
+class Rect { constructor(x, y, w, h) { Object.assign(this, { x, y, w, h }); } }
+class Point { constructor(x, y) { this.x = x; this.y = y; } }
+class Path { constructor() { this.ops = []; } move(p) { this.ops.push(['m', p]); } addLine(p) { this.ops.push(['l', p]); } }
+const Font = { boldSystemFont: (s) => `700 ${s}px -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif`, systemFont: (s) => `400 ${s}px -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif`, boldMonospacedSystemFont: (s) => `700 ${s}px ui-monospace,Menlo,monospace` };
+class DrawContext {
+  set size(s) { this.c = document.createElement('canvas'); this.c.width = s.width * 2; this.c.height = s.height * 2; this.x = this.c.getContext('2d'); this.x.scale(2, 2); }
+  setFillColor(c) { this.x.fillStyle = css(c); } setStrokeColor(c) { this.x.strokeStyle = css(c); } setLineWidth(w) { this.x.lineWidth = w; }
+  setFont(f) { this.x.font = f; } setTextColor(c) { this.tc = css(c); }
+  fillRect(r) { this.x.fillRect(r.x, r.y, r.w, r.h); }
+  addPath(p) { this.p = p; } strokePath() { this.x.beginPath(); for (const [o, pt] of this.p.ops) o === 'm' ? this.x.moveTo(pt.x, pt.y) : this.x.lineTo(pt.x, pt.y); this.x.stroke(); }
+  drawTextInRect(s, r) { this.x.fillStyle = this.tc; this.x.textBaseline = 'top'; this.x.fillText(s, r.x, r.y); }
+  getImage() { return this.c.toDataURL(); }
+}
+class Stack {
+  constructor(el, v) { this.el = el; el.className = 's' + (v ? ' v' : ''); this._sp = 0; this.kids = 0; }
+  _add(n) { if (this.kids && this._sp) n.style[this.el.classList.contains('v') ? 'marginTop' : 'marginLeft'] = this._sp + 'px'; this.kids++; this.el.appendChild(n); return n; }
+  set spacing(v) { this._sp = v; }
+  set backgroundColor(c) { this.el.style.background = css(c); }
+  set size(s) { if (s.width) this.el.style.width = s.width + 'px'; if (s.height) this.el.style.height = s.height + 'px'; }
+  setPadding(t, l, b, r) { this.el.style.padding = `${t}px ${r}px ${b}px ${l}px`; }
+  layoutVertically() { this.el.classList.add('v'); }
+  centerAlignContent() { this.el.style.alignItems = 'center'; } topAlignContent() { this.el.style.alignItems = 'flex-start'; }
+  addStack() { const d = document.createElement('div'); this._add(d); return new Stack(d); }
+  addSpacer(n) { const d = document.createElement('div'); if (n == null) d.style.flex = '1'; else { d.style.flex = `0 0 ${n}px`; } this.kids--; this._raw(d); this.kids++; return d; }
+  _raw(d) { this.el.appendChild(d); }
+  addText(s) { const d = document.createElement('div'); d.className = 't'; d.textContent = s; this._add(d); const o = { set font(f) { d.style.font = f; }, set textColor(c) { d.style.color = css(c); }, set lineLimit(n) { if (n) { d.style.display = '-webkit-box'; d.style.webkitBoxOrient = 'vertical'; d.style.webkitLineClamp = n; } } }; return o; }
+  addImage(src) { const i = document.createElement('img'); i.src = src; this._add(i); return { set imageSize(s) { i.style.width = s.width + 'px'; i.style.height = s.height + 'px'; } }; }
+}
+// addSpacer는 간격(spacing)을 쓰지 않음
+Stack.prototype.addSpacer = function (n) { const d = document.createElement('div'); d.style.flex = n == null ? '1' : `0 0 ${n}px`; this.el.appendChild(d); this.kids = 0; return d; };
+class ListWidget extends Stack {
+  constructor() { const d = document.createElement('div'); super(d, true); d.classList.add('w'); const [w, h] = SIZES[config.widgetFamily]; d.style.width = w + 'px'; d.style.height = h + 'px'; d.style.boxSizing = 'border-box'; d.style.justifyContent = 'center'; }
+}
+const FAKE = {
+  todos: [{ text: '물 주기 · 인천사는 아빠친구', done: false }, { text: '정원 렌더 체크', done: false }, { text: '연하장 스케치 두 장', done: false }, { text: '돌돌 오픈 준비', done: true }, { text: '인스타 글 다듬기', done: false }],
+  events: [{ project_id: 'g', start_min: 600, end_min: 840 }],
+  projects: [{ id: 'g', name: '정원다큐' }],
+  proj: { g: ['10~11 어제 렌더본 다시 보고 고칠 컷 세 개 고르기', '11~13 고른 컷 색 맞추고 다시 렌더 걸기', '13~14 렌더 도는 동안 엔딩 크레딧 글자 정리'] },
+  idea: '근무 사이 빈 저녁이 있어요. 대만에서 찍은 사진 중 30장만 골라 작은 진의 목차를 잡아 보면 어떨까요? 장소별로 묶을지 하루 순서로 묶을지만 정해도 다음 일정을 넣기 쉬워져요.',
+};
+const mode = Q.get('brief') || 'proj';
+class Request { constructor(u) { this.u = u; } async loadJSON() {
+  const u = this.u;
+  if (u.includes('/todos')) return FAKE.todos;
+  if (u.includes('/events')) return mode === 'proj' ? FAKE.events : [];
+  if (u.includes('/projects')) return FAKE.projects;
+  if (u.includes('/days')) return mode === 'none' ? [] : [{ brief: mode === 'proj' ? FAKE.proj : { idea: FAKE.idea } }];
+  return [];
+} }
+const Keychain = { contains: () => true, get: () => JSON.stringify({ t: 'x', exp: Date.now() + 1e6 }), set() {}, remove() {} };
+const config = { runsInWidget: true, widgetFamily: Q.get('f') || 'medium' };
+const args = { queryParameters: {} };
+const URLScheme = { forRunningScript: () => '' };
+const Alert = class {};
+const Script = { setWidget(w) { const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = `${config.widgetFamily} · ${mode}`; document.body.append(cap, w.el); }, complete() {} };
+fetch(`../widget/scriptable-${Q.get('w') || 'today'}.js`).then((r) => r.text()).then((src) => { (0, eval)(src.replace(/^const now = new Date\(\);/m, `const now = new Date('2026-12-17T${Q.get('t') || '11:20'}:00');`)); });
+</script>
