@@ -34,7 +34,7 @@ create table if not exists public.days (
   day date not null,
   vow text,               -- 다짐
   diary text,             -- 일기 (3단계)
-  brief jsonb,            -- 아침 브리핑 { "<project_id>": ["단계"], "idea": "글" } (8차)
+  brief jsonb,            -- 아침 브리핑 { "note": "방향 제안 글", "todo": ["제안 할 일"] } (8차)
   updated_at timestamptz not null default now(),
   primary key (user_id, day)
 );
