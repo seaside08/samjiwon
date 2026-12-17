@@ -153,10 +153,9 @@ function demoApi() {
       { id: id(), day: d(-3), start_min: 1260, end_min: null, title: '습작 크로키', kind: 'task' },
       { id: id(), day: d(2), start_min: 1140, end_min: 1260, title: 'zine 원고', kind: 'task', project_id: 'p2' },
       { id: id(), day: d(3), start_min: 780, end_min: 900, title: '피보테 배경', kind: 'task', project_id: 'p1' },
-      { id: id(), day: d(0), start_min: 600, end_min: 840, title: '피보테 채색', kind: 'task', project_id: 'p1' },
     ],
-    days: [{ day: d(0), brief: { p1: ['10~11 어제 선화 다시 보고 오늘 채색할 배경 한 장 고르기', '11~13 큰 색면 먼저 깔기 (하늘 · 땅 · 건물 세 덩어리)', '13~14 빛 방향 정하고 그림자 한 번에 얹기, 끝나면 저장본 하나 보내 두기'] }, diary: '오전에 피보테 배경 채색을 시작했다. 색을 두 번 갈아엎었는데 세 번째가 마음에 든다.' },
-      { day: d(1), brief: { idea: '근무 사이 빈 저녁이 있어요. 대만에서 찍은 사진 중 30장만 골라 작은 진의 목차를 잡아 보면 어떨까요? 장소별로 묶을지 하루 순서로 묶을지만 정해도 다음 일정을 넣기 쉬워져요.' } },
+    days: [{ day: d(1), brief: { p1: ['10~11 어제 선화 다시 보고 오늘 채색할 배경 한 장 고르기', '11~13 큰 색면 먼저 깔기 (하늘 · 땅 · 건물 세 덩어리)', '13~14 빛 방향 정하고 그림자 한 번에 얹기, 끝나면 저장본 하나 보내 두기'] }, diary: '오전에 피보테 배경 채색을 시작했다. 색을 두 번 갈아엎었는데 세 번째가 마음에 든다.' },
+      { day: d(0), brief: { idea: '근무 사이 빈 저녁이 있어요. 대만에서 찍은 사진 중 30장만 골라 작은 진의 목차를 잡아 보면 어떨까요? 장소별로 묶을지 하루 순서로 묶을지만 정해도 다음 일정을 넣기 쉬워져요.' } },
       { day: d(-1), diary: '언더워터 마감하고 늦게 귀가. 손이 피곤함.' }, { day: d(-2), diary: '선화 끝. 피보테 1차 전달.' }],
     projects: [
       { id: 'p1', name: '피보테 배경 외주', stages: ['선화', '채색', '납품'], stage: 1, start_day: d(-15), end_day: d(16), pay: 400000, programs: '클립스튜디오, 포토샵', link: 'https://youtu.be/', note: '단편에 들어갈 배경 두 장.', status: 'active', pos: 1 , category: '외주', people: '스튜디오 피보테 (담당 김OO)', output: '배경 일러스트 2장 · 3840×2160 · 디지털'},
