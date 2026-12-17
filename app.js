@@ -420,7 +420,8 @@ function projTasks(pid) {
 // 글 방식: 그날 days.brief({프로젝트 id: 짧은 글})가 있으면 그 글을, 없는 프로젝트는 자동 한 줄
 function brief(day) {
   const dayN = (x) => Math.round((parseYmd(x) - parseYmd(day)) / 864e5);
-  const notes = S.days[day]?.brief || {};
+  const fold = PHONE && localStorage.getItem('briefFold') === day;   // 휴대폰: 접으면 그날은 접힌 채로
+  const notes = fold ? {} : S.days[day]?.brief || {};
   const rows = S.projects.filter(isLive).map((p) => {
     const ts = projTasks(p.id).filter((e) => e.day >= day).sort((x, y) => (x.day < y.day ? -1 : x.day > y.day ? 1 : (x.start_min ?? -1) - (y.start_min ?? -1)));
     const tod = ts.filter((e) => e.day === day), nx = ts.find((e) => e.day > day);
@@ -438,7 +439,9 @@ function brief(day) {
     return { key, pos: p.pos, h };
   }).sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : x.pos - y.pos));
   if (!rows.length) return '';
-  return `<div class="brief${Object.keys(notes).length ? ' txt' : ''}"><span class="lbl">BRIEFING / 프로젝트</span>${rows.map((r) => r.h).join('')}</div>`;
+  const hasTxt = Object.keys(S.days[day]?.brief || {}).length;
+  const lbl = PHONE && hasTxt ? `<span class="lbl" data-act="brief-fold" role="button">BRIEFING / 프로젝트 ${fold ? '&#9662;' : '&#9652;'}</span>` : '<span class="lbl">BRIEFING / 프로젝트</span>';
+  return `<div class="brief${Object.keys(notes).length ? ' txt' : ''}">${lbl}${rows.map((r) => r.h).join('')}</div>`;
 }
 
 function viewToday() {
@@ -1457,6 +1460,7 @@ function handleMore(act, el, ev) {
   if (act === 'period-clear') { const p = projOf(S.sheet?.pid); S.sheet = null; if (p) saveProj(p, { start_day: null, end_day: null }); else render(true); return true; }
   if (act === 'edit-sess') { openSheet('sess', el.dataset.id); return true; }
   // 프로젝트
+  if (act === 'brief-fold') { const d = todayStr(); localStorage.getItem('briefFold') === d ? localStorage.removeItem('briefFold') : localStorage.setItem('briefFold', d); render(); return true; }
   if (act === 'brief-proj') { S.proj = el.dataset.id; S.projOpen = true; S.projArchive = false; location.hash = 'projects'; if (PHONE) scrollTo(0, 0); return true; }
   if (act === 'proj') { S.proj = el.dataset.id; S.projOpen = true; render(); if (PHONE) scrollTo(0, 0); return true; }
   if (act === 'proj-back') { S.projOpen = false; render(); return true; }

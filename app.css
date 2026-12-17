@@ -67,6 +67,8 @@ nav.tabs a.on{padding:3px 10px;margin-right:-10px;transform:rotate(-1.5deg)}
 .ph .brief{font-size:16px;margin-bottom:28px;gap:6px}
 .ph .brief.txt{gap:14px}
 .ph .brief .bx{font-size:15px}
+.ph .brief .bt .bn{flex-basis:auto}
+.ph .brief .lbl[role=button]{cursor:pointer}
 .ph .brief .bn{flex-basis:140px}
 
 /* 오늘 오른쪽 */
