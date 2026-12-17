@@ -273,7 +273,7 @@ function build(list, err, br) {
   briefLines(bl, br, fam);
   w.addSpacer(fam === 'large' ? 10 : 6);
   const steps = br.projs ? br.projs.reduce((a, p, i) => a + p.steps.length + (i ? 1 : 0), 0) : 3;
-  const perCol = fam === 'large' ? Math.max(3, 9 - steps) : 3;
+  const perCol = fam === 'large' ? Math.max(3, 9 - steps) : fam === 'small' ? 3 : 2;
   const { items, more } = fit(perCol * cols);
   const cells = items.map((t) => (c) => item(c, t, size, maxW));
   if (more) cells.push(moreCell(more));
