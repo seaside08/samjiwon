@@ -57,7 +57,16 @@ nav.tabs a.on{padding:3px 10px;margin-right:-10px;transform:rotate(-1.5deg)}
 .brief .bw{flex:1 1 0;white-space:nowrap}
 .brief .bw b{font-weight:600}
 .brief .bd{flex:none;font-size:13px}
+.brief.txt{gap:12px}
+.brief .bt{flex-direction:column;gap:3px;align-items:stretch}
+.brief .bh{display:flex;gap:14px;align-items:baseline}
+.brief .bt .bn{flex:0 1 auto;font-weight:600}
+.brief .bwt{font-size:13px;font-weight:600}
+.brief .bt .bd{margin-left:auto}
+.brief .bx{font-size:14px;line-height:1.45;max-width:520px}
 .ph .brief{font-size:16px;margin-bottom:28px;gap:6px}
+.ph .brief.txt{gap:14px}
+.ph .brief .bx{font-size:15px}
 .ph .brief .bn{flex-basis:140px}
 
 /* 오늘 오른쪽 */

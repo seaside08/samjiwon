@@ -164,7 +164,7 @@ function demoApi() {
       { id: id(), day: d(3), start_min: 780, end_min: 900, title: '피보테 배경', kind: 'task', project_id: 'p1' },
       { id: id(), day: d(0), start_min: 600, end_min: 840, title: '피보테 채색', kind: 'task', project_id: 'p1' },
     ],
-    days: [{ day: d(0), diary: '오전에 피보테 배경 채색을 시작했다. 색을 두 번 갈아엎었는데 세 번째가 마음에 든다.' },
+    days: [{ day: d(0), brief: { p1: '오늘 10~14 채색. 납품까지 16일, 남은 배경은 한 장이라 이번 주에 채색까지 끝내면 여유가 생겨요.', p2: '표지 레이아웃이 할 일에 있어요. 다음 작업은 내일 저녁 원고.' }, diary: '오전에 피보테 배경 채색을 시작했다. 색을 두 번 갈아엎었는데 세 번째가 마음에 든다.' },
       { day: d(-1), diary: '언더워터 마감하고 늦게 귀가. 손이 피곤함.' }, { day: d(-2), diary: '선화 끝. 피보테 1차 전달.' }],
     projects: [
       { id: 'p1', name: '피보테 배경 외주', stages: ['선화', '채색', '납품'], stage: 1, start_day: d(-15), end_day: d(16), pay: 400000, programs: '클립스튜디오, 포토샵', link: 'https://youtu.be/', note: '단편에 들어갈 배경 두 장.', status: 'active', pos: 1 , category: '외주', people: '스튜디오 피보테 (담당 김OO)', output: '배경 일러스트 2장 · 3840×2160 · 디지털'},
@@ -417,8 +417,10 @@ function projTasks(pid) {
   return [...S.events.filter((e) => e.kind === 'task' && e.project_id === pid),
     ...(S.taskAll || []).filter((e) => e.project_id === pid && !inR(e.day))];
 }
+// 글 방식: 그날 days.brief({프로젝트 id: 짧은 글})가 있으면 그 글을, 없는 프로젝트는 자동 한 줄
 function brief(day) {
   const dayN = (x) => Math.round((parseYmd(x) - parseYmd(day)) / 864e5);
+  const notes = S.days[day]?.brief || {};
   const rows = S.projects.filter(isLive).map((p) => {
     const ts = projTasks(p.id).filter((e) => e.day >= day).sort((x, y) => (x.day < y.day ? -1 : x.day > y.day ? 1 : (x.start_min ?? -1) - (y.start_min ?? -1)));
     const tod = ts.filter((e) => e.day === day), nx = ts.find((e) => e.day > day);
@@ -429,10 +431,14 @@ function brief(day) {
     else { what = '<span class="mu">잡힌 작업 없음</span>'; key = '2'; }
     const left = p.end_day ? dayN(p.end_day) : null;
     const dd = left == null ? '' : left > 0 ? `D-${left}` : left === 0 ? 'D-DAY' : '<span class="red">끝 날짜 지남</span>';
-    return { key, pos: p.pos, h: `<div class="br" data-act="brief-proj" data-id="${p.id}"><span class="bn">${esc(p.name)}</span><span class="bw">${what}</span><span class="bd">${dd}</span></div>` };
+    const note = notes[p.id];
+    const h = note
+      ? `<div class="br bt" data-act="brief-proj" data-id="${p.id}"><span class="bh"><span class="bn">${esc(p.name)}</span>${tod.length ? `<b class="red bwt">${tm(tod[0])}</b>` : ''}<span class="bd">${dd}</span></span><span class="bx">${esc(note)}</span></div>`
+      : `<div class="br" data-act="brief-proj" data-id="${p.id}"><span class="bn">${esc(p.name)}</span><span class="bw">${what}</span><span class="bd">${dd}</span></div>`;
+    return { key, pos: p.pos, h };
   }).sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : x.pos - y.pos));
   if (!rows.length) return '';
-  return `<div class="brief"><span class="lbl">BRIEFING / 프로젝트</span>${rows.map((r) => r.h).join('')}</div>`;
+  return `<div class="brief${Object.keys(notes).length ? ' txt' : ''}"><span class="lbl">BRIEFING / 프로젝트</span>${rows.map((r) => r.h).join('')}</div>`;
 }
 
 function viewToday() {
